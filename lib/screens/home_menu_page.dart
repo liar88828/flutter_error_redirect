@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_error_redirect/services/error_polling_service.dart';
 import 'package:http/http.dart' as http;
 
 import '../constants/api_routes.dart';
@@ -7,6 +9,7 @@ import '../repositories/api_config_repository_provider.dart';
 import 'api_simulator_page.dart';
 import 'api_settings_dialog.dart';
 import 'error_list_page.dart';
+
 
 class HomeMenuPage extends StatefulWidget {
   const HomeMenuPage({super.key});
@@ -154,6 +157,9 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
     }
   }
 
+
+  
+
   Widget _configCard(BuildContext context, ApiConfig config) {
     final tokenIsVisible = config.id != null && visibleTokens.contains(config.id);
     final tokenText = config.apiToken.isEmpty
@@ -267,7 +273,21 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
       children: [
         Row(
           children: [
-            Expanded(child: Text('API Configurations', style: Theme.of(context).textTheme.titleLarge)),
+            Expanded(child: Text('API Configurations 1.0.2', style: Theme.of(context).textTheme.titleLarge)),
+
+            ElevatedButton(
+              onPressed: () async {
+                try {
+                  await showTestNotif();
+                  await pollErrors();
+                } catch (e) {
+                  debugPrint('Error triggering test: $e');
+                }
+              },
+              child: const Text('Test Notification & Polling'),
+            ),
+            const SizedBox(width: 12),
+
             FilledButton.icon(
               onPressed: () => _editConfig(),
               icon: const Icon(Icons.add),
@@ -275,6 +295,7 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
             ),
           ],
         ),
+
         const SizedBox(height: 12),
         FutureBuilder<List<ApiConfig>>(
           future: configsFuture,

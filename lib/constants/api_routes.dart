@@ -5,6 +5,7 @@ class ApiRoutes {
   static const String errorLogs = 'error-logs';
   static const String newErrorLogs = '$errorLogs/new';
   static const String latestErrorLogId = '$errorLogs/latest-id';
+static const String notificationCount = '$errorLogs/notifications/count';
 
   static String errorLogById(Object id) => '$errorLogs/$id';
 
@@ -32,4 +33,5 @@ class ApiRoutes {
   static Uri resolveErrorLogUri(String apiBaseUrl, Object id) => buildUri(apiBaseUrl, '${errorLogById('$id')}/resolve');
 
   static Uri deleteErrorLogUri(String apiBaseUrl, Object id) => buildUri(apiBaseUrl, errorLogById('$id'));
+  static Uri notificationCountUri(String apiBaseUrl) => buildUri(apiBaseUrl, notificationCount);
 }

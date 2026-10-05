@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,12 +14,106 @@ import '../repositories/api_config_repository_provider.dart';
 
 final notif = FlutterLocalNotificationsPlugin();
 
+bool get _isMobile => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
+const _details = NotificationDetails(
+  android: AndroidNotificationDetails(
+    'errors',
+    'Errors',
+    channelDescription: 'Notifications for error log alerts',
+    importance: Importance.high,
+    priority: Priority.high,
+  ),
+  iOS: DarwinNotificationDetails(),
+  macOS: DarwinNotificationDetails(),
+  linux: LinuxNotificationDetails(),
+  windows: WindowsNotificationDetails(),
+);
+
 String shortClass(dynamic value) => value.toString().split('\\').last;
 
 Map<String, String> apiHeaders(ApiConfig config) => {'X-Api-Key': config.apiToken, 'Accept': 'application/json'};
 
-Future<void> initNotif() =>
-    notif.initialize(const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+Future<void> initNotif() async {
+  final ok = await notif.initialize(
+    settings: const InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      iOS: DarwinInitializationSettings(),
+      macOS: DarwinInitializationSettings(),
+      linux: LinuxInitializationSettings(defaultActionName: 'Open'),
+      windows: WindowsInitializationSettings(
+        appName: 'Error Redirect',
+        appUserModelId: 'com.unwahas.errorredirect',
+        guid: '8f0c2d3e-5b7a-4c1d-9e62-3a4b5c6d7e8f',
+      ),
+    ),
+  );
+  debugPrint('[Notif] initialize returned: $ok');
+  await notif
+      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+      ?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          'errors',
+          'Errors',
+          description: 'Notifications for error log alerts',
+          importance: Importance.high,
+        ),
+      );
+}
+
+Future<void> showTestNotif() async {
+  await initNotif();
+
+  try {
+    await notif.show(
+      id: 999,
+      title: 'Test Notification',
+      body: 'If you see this, notifications are working!',
+      notificationDetails: _details,
+    );
+    debugPrint('[Notif] show() completed without error');
+  } catch (e, st) {
+    debugPrint('[Notif] show() failed: $e\n$st');
+    rethrow;
+  }
+}
+
+Future<void> showRealNotif() async {
+  final storedConfigs = await apiConfigRepository.getAll();
+  final configs = storedConfigs.isEmpty
+      ? [await apiConfigRepository.load()]
+      : storedConfigs.where((config) => config.isActive).toList();
+  if (configs.isEmpty) return;
+
+  await initNotif();
+
+  for (final config in configs) {
+    try {
+      final response = await http.get(ApiRoutes.notificationCountUri(config.apiUrl), headers: apiHeaders(config));
+      if (response.statusCode != 200) {
+        debugPrint('[Notif] ${config.name}: HTTP ${response.statusCode}');
+        continue;
+      }
+
+      final body = jsonDecode(response.body);
+      final count = body is Map<String, dynamic> ? (body['count'] as num?)?.toInt() ?? 0 : 0;
+      if (count <= 0) {
+        debugPrint('[Notif] ${config.name}: no unresolved errors, no notification');
+        continue;
+      }
+
+      await notif.show(
+        id: config.id == null ? 2000000 : 2000000 + config.id!, // one toast per API, updated in place
+        title: config.name,
+        body: '$count unresolved error${count == 1 ? '' : 's'}',
+        notificationDetails: _details,
+      );
+      debugPrint('[Notif] ${config.name}: notification shown, count = $count');
+    } catch (e, st) {
+      debugPrint('[Notif] ${config.name}: failed: $e\n$st');
+    }
+  }
+}
 
 Future<void> pollErrors() async {
   final storedConfigs = await apiConfigRepository.getAll();
@@ -50,33 +147,56 @@ Future<void> _pollConfig(ApiConfig config, SharedPreferences prefs) async {
     if (response.statusCode == 200) {
       final latestId = (jsonDecode(response.body) as Map<String, dynamic>)['id'];
       if (latestId is int) await prefs.setInt(lastIdKey, latestId);
+      debugPrint('[Poll] ${config.name}: baseline set to $latestId (no notification)');
+    } else {
+      debugPrint('[Poll] ${config.name}: baseline failed, HTTP ${response.statusCode}');
     }
     return;
   }
 
   final response = await http.get(ApiRoutes.newErrorLogsUri(config.apiUrl, afterId: last), headers: apiHeaders(config));
   if (response.statusCode != 200) {
+    debugPrint('[Poll] ${config.name}: HTTP ${response.statusCode}');
     throw Exception('HTTP ${response.statusCode}');
   }
 
   final errors = jsonDecode(response.body) as List<dynamic>;
+  debugPrint('[Poll] ${config.name}: ${errors.length} new error(s) after id $last');
+
   await initNotif();
+
   for (final error in errors) {
     final item = error as Map<String, dynamic>;
     final errorId = item['id'] as int;
     final notificationId = config.id == null ? errorId : ((config.id! * 1000003 + errorId) & 0x7fffffff);
+
     await notif.show(
-      notificationId,
-      '${config.name} • ${item['app'] ?? ''}: ${shortClass(item['class'])}',
-      item['message']?.toString() ?? '',
-      const NotificationDetails(
-        android: AndroidNotificationDetails('errors', 'Errors', importance: Importance.high, priority: Priority.high),
-      ),
+      id: notificationId,
+      title: '${config.name} • ${item['app'] ?? ''}: ${shortClass(item['class'])}',
+      body: item['message']?.toString() ?? '',
+      notificationDetails: _details,
     );
+    debugPrint('[Poll] ${config.name}: notification shown for error id $errorId');
   }
   if (errors.isNotEmpty) {
     final lastId = (errors.last as Map<String, dynamic>)['id'];
     if (lastId is int) await prefs.setInt(lastIdKey, lastId);
+    debugPrint('[Poll] ${config.name}: last id saved = $lastId');
+  }
+}
+
+Timer? _desktopTimer;
+
+/// Mobile: WorkManager periodic task. Desktop: in-app Timer (only runs while the app is open).
+Future<void> startPolling() async {
+  if (_isMobile) {
+    await Workmanager().initialize(callbackDispatcher);
+    await Workmanager().registerPeriodicTask('poll-errors', 'pollErrors', frequency: const Duration(minutes: 15));
+  } else {
+    _desktopTimer?.cancel();
+    _desktopTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      pollErrors().catchError((Object e) => debugPrint('Desktop polling error: $e'));
+    });
   }
 }
 
@@ -84,9 +204,11 @@ Future<void> _pollConfig(ApiConfig config, SharedPreferences prefs) async {
 void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
     try {
+      WidgetsFlutterBinding.ensureInitialized(); // Required in background isolate
       await pollErrors();
       return true;
-    } catch (_) {
+    } catch (e, stack) {
+      debugPrint('Background polling error: $e\n$stack');
       return false;
     }
   });
