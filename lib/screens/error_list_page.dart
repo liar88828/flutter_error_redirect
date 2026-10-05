@@ -57,6 +57,7 @@ class _ErrorListPageState extends State<ErrorListPage> {
       page = 1;
       hasMore = true;
       logs.clear();
+      resolvedLogIds.clear();
     }
     setState(() {
       loading = true;
@@ -69,9 +70,16 @@ class _ErrorListPageState extends State<ErrorListPage> {
         throw Exception('HTTP ${response.statusCode}');
       }
       final result = jsonDecode(response.body) as Map<String, dynamic>;
-      logs.addAll(
-        (result['data'] as List<dynamic>).map((item) => ErrorLog.fromJson(Map<String, dynamic>.from(item as Map))),
-      );
+      for (final item in result['data'] as List<dynamic>) {
+        final json = Map<String, dynamic>.from(item as Map);
+        final log = ErrorLog.fromJson(json);
+        logs.add(log);
+        if (json['resolved_at'] != null) {
+          resolvedLogIds.add(log.id);
+        } else {
+          resolvedLogIds.remove(log.id);
+        }
+      }
       hasMore = result['next_page_url'] != null;
       page++;
     } catch (error) {
@@ -93,7 +101,8 @@ class _ErrorListPageState extends State<ErrorListPage> {
       final config = await _resolveApiConfig(widget.configId);
       final response = await http.patch(
         ApiRoutes.resolveErrorLogUri(config.apiUrl, log.id),
-        headers: _apiHeaders(config),
+        headers: {..._apiHeaders(config), 'Content-Type': 'application/json'},
+        body: jsonEncode({'resolved': !wasResolved}),
       );
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw Exception('HTTP ${response.statusCode}');
@@ -211,13 +220,19 @@ class _ErrorListPageState extends State<ErrorListPage> {
 
   Widget _buildLogCard(BuildContext context, ErrorLog log) {
     final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isResolved = resolvedLogIds.contains(log.id);
+    final tone = isResolved ? Colors.green : Colors.red;
+    final cardColor = Color.alphaBlend(tone.withValues(alpha: isDark ? 0.25 : 0.10), colors.surfaceContainerLow);
+    final labelColor = isDark ? tone.shade200 : tone.shade800;
     final app = log.app?.trim() ?? '';
     final message = log.message.trim();
-    final isResolved = resolvedLogIds.contains(log.id);
     final actionInProgress = activeLogActions.contains(log.id);
+
+
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      color: isResolved ? Colors.green.withValues(alpha: 0.09) : null,
+      color: cardColor,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => Navigator.push(
@@ -232,8 +247,8 @@ class _ErrorListPageState extends State<ErrorListPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               CircleAvatar(
-                backgroundColor: isResolved ? Colors.green.shade100 : colors.errorContainer,
-                foregroundColor: isResolved ? Colors.green.shade800 : colors.onErrorContainer,
+                backgroundColor: isDark ? tone.shade900 : tone.shade100,
+                foregroundColor: labelColor,
                 child: Icon(isResolved ? Icons.check_circle_outline : Icons.bug_report_outlined),
               ),
               const SizedBox(width: 14),
@@ -247,14 +262,12 @@ class _ErrorListPageState extends State<ErrorListPage> {
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    if (isResolved) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Resolved',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(color: Colors.green.shade800, fontWeight: FontWeight.w600),
-                      ),
-                    ],
+                    const SizedBox(height: 4),
+                    Text(
+                      isResolved ? 'Resolved' : 'Unresolved',
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(color: labelColor, fontWeight: FontWeight.w600),
+                    ),
                     if (app.isNotEmpty) ...[
                       const SizedBox(height: 3),
                       Text(app, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colors.primary)),

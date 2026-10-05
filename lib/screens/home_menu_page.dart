@@ -278,7 +278,7 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
             ElevatedButton(
               onPressed: () async {
                 try {
-                  await showTestNotif();
+                  await showRealNotif();
                   await pollErrors();
                 } catch (e) {
                   debugPrint('Error triggering test: $e');
@@ -286,6 +286,9 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
               },
               child: const Text('Test Notification & Polling'),
             ),
+
+            ElevatedButton(onPressed: showTapTestNotif, child: const Text('Tap test')),
+
             const SizedBox(width: 12),
 
             FilledButton.icon(

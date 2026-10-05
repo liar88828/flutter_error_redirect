@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
@@ -11,6 +12,7 @@ import 'package:workmanager/workmanager.dart';
 import '../constants/api_routes.dart';
 import '../models/api_config.dart';
 import '../repositories/api_config_repository_provider.dart';
+import '../screens/error_detail_page.dart'; // adjust to the real path
 
 final notif = FlutterLocalNotificationsPlugin();
 
@@ -33,8 +35,15 @@ const _details = NotificationDetails(
 String shortClass(dynamic value) => value.toString().split('\\').last;
 
 Map<String, String> apiHeaders(ApiConfig config) => {'X-Api-Key': config.apiToken, 'Accept': 'application/json'};
+bool _notifReady = false;
 
 Future<void> initNotif() async {
+  if (_notifReady) {
+    debugPrint('[Notif] initNotif skipped, already initialized');
+    return;
+  }
+  debugPrint('[Notif] initNotif start, platform = $defaultTargetPlatform');
+
   final ok = await notif.initialize(
     settings: const InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -47,8 +56,10 @@ Future<void> initNotif() async {
         guid: '8f0c2d3e-5b7a-4c1d-9e62-3a4b5c6d7e8f',
       ),
     ),
+    onDidReceiveNotificationResponse: _onNotifTap,
   );
-  debugPrint('[Notif] initialize returned: $ok');
+  debugPrint('[Notif] initialize returned: $ok, click callback registered');
+
   await notif
       .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
       ?.createNotificationChannel(
@@ -59,6 +70,20 @@ Future<void> initNotif() async {
           importance: Importance.high,
         ),
       );
+
+  // Was the app started by clicking a toast?
+  final launch = await notif.getNotificationAppLaunchDetails();
+  debugPrint(
+    '[Notif] launched by notification: ${launch?.didNotificationLaunchApp ?? false}, '
+    'payload = ${launch?.notificationResponse?.payload}',
+  );
+  final launchResponse = launch?.notificationResponse;
+  if ((launch?.didNotificationLaunchApp ?? false) && launchResponse != null) {
+    debugPrint('[Notif] handling launch click');
+    _onNotifTap(launchResponse);
+  }
+
+  _notifReady = true;
 }
 
 Future<void> showTestNotif() async {
@@ -95,20 +120,25 @@ Future<void> showRealNotif() async {
         continue;
       }
 
-      final body = jsonDecode(response.body);
-      final count = body is Map<String, dynamic> ? (body['count'] as num?)?.toInt() ?? 0 : 0;
-      if (count <= 0) {
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final count = (body['count'] as num?)?.toInt() ?? 0;
+      final latest = body['latest'] as Map<String, dynamic>?;
+      if (count <= 0 || latest == null) {
         debugPrint('[Notif] ${config.name}: no unresolved errors, no notification');
         continue;
       }
 
+      final errorId = latest['id'] as int;
+      final message = latest['message']?.toString() ?? '';
+
       await notif.show(
-        id: config.id == null ? 2000000 : 2000000 + config.id!, // one toast per API, updated in place
-        title: config.name,
-        body: '$count unresolved error${count == 1 ? '' : 's'}',
+        id: config.id == null ? 2000000 : 2000000 + config.id!,
+        title: '${config.name} • ${shortClass(latest['class'])} ($count unresolved)',
+        body: message,
         notificationDetails: _details,
+        payload: jsonEncode({'config_id': config.id, 'error_id': errorId}),
       );
-      debugPrint('[Notif] ${config.name}: notification shown, count = $count');
+      debugPrint('[Notif] ${config.name}: shown, count = $count, first error #$errorId');
     } catch (e, st) {
       debugPrint('[Notif] ${config.name}: failed: $e\n$st');
     }
@@ -212,4 +242,65 @@ void callbackDispatcher() {
       return false;
     }
   });
+}
+
+final navigatorKey = GlobalKey<NavigatorState>();
+
+void _onNotifTap(NotificationResponse response) {
+  debugPrint(
+    '[Notif] >>> CLICK received | type=${response.notificationResponseType} '
+    'id=${response.id} actionId=${response.actionId} payload=${response.payload}',
+  );
+
+  final payload = response.payload;
+  if (payload == null || payload.isEmpty) {
+    debugPrint('[Notif] STOP: payload is null/empty (toast has no payload, e.g. a per-error toast from _pollConfig)');
+    return;
+  }
+
+  try {
+    final data = jsonDecode(payload) as Map<String, dynamic>;
+    final errorId = (data['error_id'] as num?)?.toInt();
+    final configId = (data['config_id'] as num?)?.toInt();
+    debugPrint('[Notif] parsed payload: error_id=$errorId config_id=$configId');
+    if (errorId == null) {
+      debugPrint('[Notif] STOP: error_id missing in payload');
+      return;
+    }
+
+    // Run after the current frame so the navigator is ready.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final nav = navigatorKey.currentState;
+      if (nav == null) {
+        debugPrint('[Notif] STOP: navigatorKey.currentState is null (key not attached to MaterialApp)');
+        return;
+      }
+      debugPrint('[Notif] pushing ErrorDetailPage(id: $errorId, configId: $configId)');
+      nav
+          .push(
+            MaterialPageRoute<void>(
+              builder: (_) {
+                debugPrint('[Notif] ErrorDetailPage builder called');
+                return ErrorDetailPage(id: errorId, configId: configId);
+              },
+            ),
+          )
+          .then((_) => debugPrint('[Notif] ErrorDetailPage closed'));
+    });
+    WidgetsBinding.instance.scheduleFrame(); // force a frame if the window is in the background
+    debugPrint('[Notif] post-frame callback scheduled');
+  } catch (e, st) {
+    debugPrint('[Notif] STOP: open detail failed: $e\n$st');
+  }
+}
+
+Future<void> showTapTestNotif() async {
+  await initNotif();
+  await notif.show(
+    id: 998,
+    title: 'Tap test',
+    body: 'Click me',
+    notificationDetails: _details,
+    payload: jsonEncode({'config_id': 1, 'error_id': 5}),
+  );
 }

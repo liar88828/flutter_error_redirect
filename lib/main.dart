@@ -69,6 +69,7 @@ Future<void> main() async {
 
   runApp(
     MaterialApp(
+      navigatorKey: navigatorKey,
       title: 'Error Logs',
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.red),
       home: const HomeMenuPage(),
