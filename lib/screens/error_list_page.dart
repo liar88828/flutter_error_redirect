@@ -456,6 +456,7 @@ class _ErrorListPageState extends State<ErrorListPage> {
         child: Center(child: Text('You’re all caught up', style: Theme.of(context).textTheme.bodySmall)),
       );
     }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Center(
@@ -496,9 +497,17 @@ class _ErrorListPageState extends State<ErrorListPage> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         itemCount: logs.length + 2,
         itemBuilder: (context, index) {
-          if (index == 0) return _buildHeader(context);
-          if (index == logs.length + 1) return _buildFooter(context);
-          return _buildLogCard(context, logs[index - 1]);
+          if (index == 0) {
+            return KeyedSubtree(key: const ValueKey('error-log-header'), child: _buildHeader(context));
+          }
+
+          if (index == logs.length + 1) {
+            return KeyedSubtree(key: const ValueKey('error-log-footer'), child: _buildFooter(context));
+          }
+
+          final log = logs[index - 1];
+
+          return KeyedSubtree(key: ValueKey('error-log-${log.id}'), child: _buildLogCard(context, log));
         },
       ),
     ),

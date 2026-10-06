@@ -270,9 +270,10 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Text('API Configurations', style: Theme.of(context).textTheme.titleLarge),
+
         Row(
           children: [
-            Expanded(child: Text('API Configurations', style: Theme.of(context).textTheme.titleLarge)),
 
             ElevatedButton(
               onPressed: () async {
@@ -283,7 +284,7 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
                   debugPrint('Error triggering test: $e');
                 }
               },
-              child: const Text('Test Notification & Polling'),
+              child: const Text('Test Polling'),
             ),
             const SizedBox(width: 12),
 
