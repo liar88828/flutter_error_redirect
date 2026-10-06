@@ -38,10 +38,21 @@ Future<void> _safePoll() async {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize notifications for all desktop and mobile platforms
+  // Initialize notifications for platforms.
+  // Note: flutter_local_notifications has very limited/different setup for Web.
+  // Make sure your initNotif() handles web gracefully (or ignores it).
   await initNotif();
 
-  if (defaultTargetPlatform == TargetPlatform.android) {
+  // ALWAYS check kIsWeb first before checking defaultTargetPlatform
+  if (kIsWeb) {
+    // --- WEB PERIODIC TIMER (1 minute while tab is open) ---
+    debugPrint('[Poll] Web timer started (every 1 min)');
+    _safePoll();
+    Timer.periodic(const Duration(minutes: 1), (timer) {
+      debugPrint('[Poll] Timer tick #${timer.tick}');
+      _safePoll();
+    });
+  } else if (defaultTargetPlatform == TargetPlatform.android) {
     // --- ANDROID BACKGROUND WORKER (OS minimum is 15 min) ---
     await notif
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
@@ -52,15 +63,15 @@ Future<void> main() async {
     await Workmanager().registerPeriodicTask(
       'err-poll',
       'err-poll',
-      frequency: const Duration(minutes: 15),
+      frequency: const Duration(minutes: 1),
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
       constraints: Constraints(networkType: NetworkType.connected),
     );
     debugPrint('[Poll] Android WorkManager registered (every 15 min)');
-  } else if (_isDesktopPlatform) {
-    // --- DESKTOP PERIODIC TIMER (1 minute) ---
-    debugPrint('[Poll] Desktop timer started (every 1 min)');
-    _safePoll(); // run once on startup for quick testing
+  } else if (_isDesktopPlatform || defaultTargetPlatform == TargetPlatform.iOS) {
+    // --- DESKTOP / iOS PERIODIC TIMER (1 minute) ---
+    debugPrint('[Poll] Foreground timer started (every 1 min)');
+    _safePoll();
     Timer.periodic(const Duration(minutes: 1), (timer) {
       debugPrint('[Poll] Timer tick #${timer.tick}');
       _safePoll();

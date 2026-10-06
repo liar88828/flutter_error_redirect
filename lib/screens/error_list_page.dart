@@ -95,35 +95,75 @@ class _ErrorListPageState extends State<ErrorListPage> {
 
   Future<void> _toggleResolvedLog(ErrorLog log) async {
     if (activeLogActions.contains(log.id)) return;
+
     final wasResolved = resolvedLogIds.contains(log.id);
+    final resolved = !wasResolved;
+
     setState(() => activeLogActions.add(log.id));
+
     try {
       final config = await _resolveApiConfig(widget.configId);
+      final uri = ApiRoutes.resolveErrorLogUri(config.apiUrl, log.id);
+
+      debugPrint('[ErrorLog] Toggle #${log.id}');
+      debugPrint('[ErrorLog] wasResolved=$wasResolved');
+      debugPrint('[ErrorLog] requested resolved=$resolved');
+      debugPrint('[ErrorLog] PATCH $uri');
+
       final response = await http.patch(
-        ApiRoutes.resolveErrorLogUri(config.apiUrl, log.id),
-        headers: {..._apiHeaders(config), 'Content-Type': 'application/json'},
-        body: jsonEncode({'resolved': !wasResolved}),
+        uri,
+        headers: {..._apiHeaders(config), 'Content-Type': 'application/json', 'Accept': 'application/json'},
+        body: jsonEncode({'resolved': resolved}),
       );
+
+      debugPrint('[ErrorLog] Response status: ${response.statusCode}');
+      debugPrint('[ErrorLog] Response body: ${response.body}');
+
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception('HTTP ${response.statusCode}');
+        throw Exception('HTTP ${response.statusCode}: ${response.body}');
       }
+
+      final data = jsonDecode(response.body);
+
+      // Support both:
+      // { "resolved_at": "..." }
+      // and:
+      // { "data": { "resolved_at": "..." } }
+      final errorLogData = data is Map<String, dynamic>
+          ? (data['data'] is Map<String, dynamic> ? data['data'] as Map<String, dynamic> : data)
+          : null;
+
+      final resolvedAt = errorLogData?['resolved_at'];
+
+      final isResolved = resolvedAt != null;
+
+      debugPrint('[ErrorLog] API resolved_at=$resolvedAt');
+      debugPrint('[ErrorLog] API isResolved=$isResolved');
+
       if (!mounted) return;
+
       setState(() {
-        if (wasResolved) {
-          resolvedLogIds.remove(log.id);
-        } else {
+        if (isResolved) {
           resolvedLogIds.add(log.id);
+        } else {
+          resolvedLogIds.remove(log.id);
         }
       });
+
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(wasResolved ? 'Error marked as unresolved' : 'Error marked as resolved')));
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not update error status: $error')));
-      }
+      ).showSnackBar(SnackBar(content: Text(isResolved ? 'Error marked as resolved' : 'Error marked as unresolved')));
+    } catch (error, stackTrace) {
+      debugPrint('[ErrorLog] Failed to update #${log.id}: $error');
+      debugPrint('[ErrorLog] $stackTrace');
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not update error status: $error')));
     } finally {
-      if (mounted) setState(() => activeLogActions.remove(log.id));
+      if (mounted) {
+        setState(() => activeLogActions.remove(log.id));
+      }
     }
   }
 
@@ -228,7 +268,6 @@ class _ErrorListPageState extends State<ErrorListPage> {
     final app = log.app?.trim() ?? '';
     final message = log.message.trim();
     final actionInProgress = activeLogActions.contains(log.id);
-
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),

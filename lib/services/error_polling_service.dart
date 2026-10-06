@@ -11,6 +11,7 @@ import 'package:workmanager/workmanager.dart';
 
 import '../constants/api_routes.dart';
 import '../models/api_config.dart';
+import '../models/notification_summary.dart';
 import '../repositories/api_config_repository_provider.dart';
 import '../screens/error_detail_page.dart'; // adjust to the real path
 
@@ -112,33 +113,38 @@ Future<void> showRealNotif() async {
 
   await initNotif();
 
-  for (final config in configs) {
+for (final config in configs) {
     try {
       final response = await http.get(ApiRoutes.notificationCountUri(config.apiUrl), headers: apiHeaders(config));
+
       if (response.statusCode != 200) {
         debugPrint('[Notif] ${config.name}: HTTP ${response.statusCode}');
         continue;
       }
 
       final body = jsonDecode(response.body) as Map<String, dynamic>;
-      final count = (body['count'] as num?)?.toInt() ?? 0;
-      final latest = body['latest'] as Map<String, dynamic>?;
-      if (count <= 0 || latest == null) {
+
+      // 1. Parse the response into your DTO
+      final summary = NotificationSummary.fromJson(body);
+
+      // 2. Access strongly-typed properties instead of map keys
+      if (summary.count <= 0 || summary.latest == null) {
         debugPrint('[Notif] ${config.name}: no unresolved errors, no notification');
         continue;
       }
 
-      final errorId = latest['id'] as int;
-      final message = latest['message']?.toString() ?? '';
+      // Safe to use '!' because we just checked for null above
+      final latest = summary.latest!;
 
       await notif.show(
         id: config.id == null ? 2000000 : 2000000 + config.id!,
-        title: '${config.name} • ${shortClass(latest['class'])} ($count unresolved)',
-        body: message,
+        title: '${config.name} • ${shortClass(latest.className)} (${summary.count} unresolved)',
+        body: latest.message,
         notificationDetails: _details,
-        payload: jsonEncode({'config_id': config.id, 'error_id': errorId}),
+        payload: jsonEncode({'config_id': config.id, 'error_id': latest.id}),
       );
-      debugPrint('[Notif] ${config.name}: shown, count = $count, first error #$errorId');
+
+      debugPrint('[Notif] ${config.name}: shown, count = ${summary.count}, first error #${latest.id}');
     } catch (e, st) {
       debugPrint('[Notif] ${config.name}: failed: $e\n$st');
     }

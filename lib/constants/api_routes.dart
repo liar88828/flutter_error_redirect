@@ -33,5 +33,6 @@ static const String notificationCount = '$errorLogs/notifications/count';
   static Uri resolveErrorLogUri(String apiBaseUrl, Object id) => buildUri(apiBaseUrl, '${errorLogById('$id')}/resolve');
 
   static Uri deleteErrorLogUri(String apiBaseUrl, Object id) => buildUri(apiBaseUrl, errorLogById('$id'));
+
   static Uri notificationCountUri(String apiBaseUrl) => buildUri(apiBaseUrl, notificationCount);
 }

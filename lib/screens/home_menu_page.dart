@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_error_redirect/services/error_polling_service.dart';
 import 'package:http/http.dart' as http;
-
 import '../constants/api_routes.dart';
 import '../models/api_config.dart';
 import '../repositories/api_config_repository_provider.dart';
@@ -273,7 +272,7 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
       children: [
         Row(
           children: [
-            Expanded(child: Text('API Configurations 1.0.2', style: Theme.of(context).textTheme.titleLarge)),
+            Expanded(child: Text('API Configurations', style: Theme.of(context).textTheme.titleLarge)),
 
             ElevatedButton(
               onPressed: () async {
@@ -286,6 +285,7 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
               },
               child: const Text('Test Notification & Polling'),
             ),
+            const SizedBox(width: 12),
 
             ElevatedButton(onPressed: showTapTestNotif, child: const Text('Tap test')),
 
