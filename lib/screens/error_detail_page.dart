@@ -40,8 +40,13 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
 
   Future<ErrorLog> _fetch() async {
     final config = await _resolveApiConfig(widget.configId);
-    final response = await http.get(ApiRoutes.errorLogByIdUri(config.apiUrl, widget.id), headers: _apiHeaders(config));
+    final uri = ApiRoutes.errorLogByIdUri(config.apiUrl, widget.id);
+    final response = await http.get(uri, headers: _apiHeaders(config));
     if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
+    final trimmed = response.body.trimLeft();
+    if (trimmed.startsWith('<')) {
+      throw FormatException('Expected JSON from $uri, but received HTML. Check your API Base URL.');
+    }
     return ErrorLog.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
   }
 

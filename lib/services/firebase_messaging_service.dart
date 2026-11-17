@@ -57,7 +57,14 @@ Future<void> initFirebaseMessaging({String topic = defaultFcmTopic}) async {
   }
 
   try {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    if (!dotenv.isInitialized) {
+      try {
+        await dotenv.load(fileName: '.env');
+      } catch (_) {}
+    }
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    }
 
     if (!kIsWeb) {
       FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
@@ -131,6 +138,14 @@ Future<String?> refreshFcmToken() async {
   }
 
   try {
+    if (!dotenv.isInitialized) {
+      try {
+        await dotenv.load(fileName: '.env');
+      } catch (_) {}
+    }
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    }
     await initFirebaseMessaging();
     await FirebaseMessaging.instance.register();
     return fcmTokenNotifier.value;
@@ -160,8 +175,16 @@ typedef LocalNotificationPresenter = Future<void> Function({
           : 'Error Alert');
   final body = message.notification?.body ?? rawMessage ?? 'A new error was recorded.';
 
-  final notificationId = errorId ?? (message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch) & 0x7fffffff;
-  final payload = errorId == null ? null : jsonEncode({'error_id': errorId});
+  final configId = int.tryParse(data['config_id']?.toString() ?? '');
+  final notificationId = (errorId != null && errorId > 0)
+      ? errorId
+      : (message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch) & 0x7fffffff;
+  final payload = (errorId != null && errorId > 0)
+      ? jsonEncode({
+          'error_id': errorId,
+          if (configId != null) 'config_id': configId,
+        })
+      : null;
 
   return (id: notificationId, title: title, body: body, payload: payload);
 }
@@ -183,7 +206,7 @@ Future<void> showLocalNotificationFromMessage(
 
 ({int errorId, int? configId})? parseFcmTapTarget(RemoteMessage message) {
   final errorId = int.tryParse(message.data['id']?.toString() ?? '');
-  if (errorId == null) {
+  if (errorId == null || errorId <= 0) {
     return null;
   }
 

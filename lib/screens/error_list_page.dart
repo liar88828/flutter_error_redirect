@@ -7,7 +7,6 @@ import '../constants/api_routes.dart';
 import '../models/api_config.dart';
 import '../models/error_log.dart';
 import '../repositories/api_config_repository_provider.dart';
-import 'api_simulator_page.dart';
 import 'error_detail_page.dart';
 
 Map<String, String> _apiHeaders(ApiConfig config) => {'X-Api-Key': config.apiToken, 'Accept': 'application/json'};
@@ -474,14 +473,6 @@ class _ErrorListPageState extends State<ErrorListPage> {
     appBar: AppBar(
       title: const Text('Error logs'),
       actions: [
-        IconButton(
-          tooltip: 'API simulator',
-          icon: const Icon(Icons.science_outlined),
-          onPressed: () => Navigator.push<void>(
-            context,
-            MaterialPageRoute<void>(builder: (_) => ApiSimulatorPage(configId: widget.configId)),
-          ),
-        ),
         IconButton(
           tooltip: 'Back to API configurations',
           icon: const Icon(Icons.arrow_back),
