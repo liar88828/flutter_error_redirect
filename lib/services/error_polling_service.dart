@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -274,30 +273,34 @@ void _onNotifTap(NotificationResponse response) {
       return;
     }
 
-    // Run after the current frame so the navigator is ready.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final nav = navigatorKey.currentState;
-      if (nav == null) {
-        debugPrint('[Notif] STOP: navigatorKey.currentState is null (key not attached to MaterialApp)');
-        return;
-      }
-      debugPrint('[Notif] pushing ErrorDetailPage(id: $errorId, configId: $configId)');
-      nav
-          .push(
-            MaterialPageRoute<void>(
-              builder: (_) {
-                debugPrint('[Notif] ErrorDetailPage builder called');
-                return ErrorDetailPage(id: errorId, configId: configId);
-              },
-            ),
-          )
-          .then((_) => debugPrint('[Notif] ErrorDetailPage closed'));
-    });
-    WidgetsBinding.instance.scheduleFrame(); // force a frame if the window is in the background
-    debugPrint('[Notif] post-frame callback scheduled');
+    openErrorDetail(errorId, configId: configId);
   } catch (e, st) {
     debugPrint('[Notif] STOP: open detail failed: $e\n$st');
   }
+}
+
+void openErrorDetail(int errorId, {int? configId}) {
+  // Run after the current frame so the navigator is ready.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final nav = navigatorKey.currentState;
+    if (nav == null) {
+      debugPrint('[Notif] STOP: navigatorKey.currentState is null (key not attached to MaterialApp)');
+      return;
+    }
+    debugPrint('[Notif] pushing ErrorDetailPage(id: $errorId, configId: $configId)');
+    nav
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) {
+              debugPrint('[Notif] ErrorDetailPage builder called');
+              return ErrorDetailPage(id: errorId, configId: configId);
+            },
+          ),
+        )
+        .then((_) => debugPrint('[Notif] ErrorDetailPage closed'));
+  });
+  WidgetsBinding.instance.scheduleFrame(); // force a frame if the window is in the background
+  debugPrint('[Notif] post-frame callback scheduled');
 }
 
 Future<void> showTapTestNotif() async {
@@ -309,4 +312,14 @@ Future<void> showTapTestNotif() async {
     notificationDetails: _details,
     payload: jsonEncode({'config_id': 1, 'error_id': 5}),
   );
+}
+
+Future<void> showErrorNotification({
+  required int id,
+  required String title,
+  required String body,
+  String? payload,
+}) async {
+  await initNotif();
+  await notif.show(id: id, title: title, body: body, notificationDetails: _details, payload: payload);
 }

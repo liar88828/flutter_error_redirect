@@ -5,7 +5,9 @@ class ApiRoutes {
   static const String errorLogs = 'error-logs';
   static const String newErrorLogs = '$errorLogs/new';
   static const String latestErrorLogId = '$errorLogs/latest-id';
-static const String notificationCount = '$errorLogs/notifications/count';
+  static const String notificationCount = '$errorLogs/notifications/count';
+  static const String firebaseStatus = '$errorLogs/firebase/status';
+  static const String firebaseTest = '$errorLogs/firebase/test';
 
   static String errorLogById(Object id) => '$errorLogs/$id';
 
@@ -35,4 +37,8 @@ static const String notificationCount = '$errorLogs/notifications/count';
   static Uri deleteErrorLogUri(String apiBaseUrl, Object id) => buildUri(apiBaseUrl, errorLogById('$id'));
 
   static Uri notificationCountUri(String apiBaseUrl) => buildUri(apiBaseUrl, notificationCount);
+
+  static Uri firebaseStatusUri(String apiBaseUrl) => buildUri(apiBaseUrl, firebaseStatus);
+
+  static Uri firebaseTestUri(String apiBaseUrl) => buildUri(apiBaseUrl, firebaseTest);
 }

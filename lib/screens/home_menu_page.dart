@@ -8,6 +8,7 @@ import '../repositories/api_config_repository_provider.dart';
 import 'api_simulator_page.dart';
 import 'api_settings_dialog.dart';
 import 'error_list_page.dart';
+import 'firebase_debug_page.dart';
 
 
 class HomeMenuPage extends StatefulWidget {
@@ -36,6 +37,10 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
 
   Future<void> _openApiSimulator() async {
     await Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => const ApiSimulatorPage()));
+  }
+
+  Future<void> _openFirebaseDebug() async {
+    await Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => const FirebaseDebugPage()));
   }
 
   Future<void> _editConfig([ApiConfig? config]) async {
@@ -264,6 +269,11 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
     appBar: AppBar(
       title: const Text('Error Redirect'),
       actions: [
+        IconButton(
+          tooltip: 'Firebase debug',
+          onPressed: _openFirebaseDebug,
+          icon: const Icon(Icons.notifications_active_outlined),
+        ),
         IconButton(tooltip: 'API simulator', onPressed: _openApiSimulator, icon: const Icon(Icons.science_outlined)),
       ],
     ),

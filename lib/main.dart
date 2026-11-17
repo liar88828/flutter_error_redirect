@@ -1,16 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'screens/home_menu_page.dart';
 import 'services/error_polling_service.dart';
+import 'services/firebase_messaging_service.dart';
 import 'services/platform_polling_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (_) {
+    // Allow running with --dart-define-from-file=.env even if .env asset is absent.
+  }
+
   // Initialize notifications for platforms.
   // Note: flutter_local_notifications has very limited/different setup for Web.
   // Make sure your initNotif() handles web gracefully (or ignores it).
   await initNotif();
+
+  await initFirebaseMessaging();
 
   await startPlatformPolling();
 
