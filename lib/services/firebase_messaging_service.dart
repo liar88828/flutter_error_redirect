@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import '../firebase_options.dart';
+import '../models/fcm_message_record.dart';
+import '../repositories/fcm_message_repository.dart';
 import 'error_polling_service.dart';
 
 const String defaultFcmTopic = 'error-logs';
@@ -14,6 +16,7 @@ const String defaultFcmTopic = 'error-logs';
 final ValueNotifier<String?> fcmTokenNotifier = ValueNotifier<String?>(null);
 final ValueNotifier<String> fcmStatusNotifier = ValueNotifier<String>('Not initialized');
 final ValueNotifier<List<RemoteMessage>> receivedFcmMessagesNotifier = ValueNotifier<List<RemoteMessage>>(<RemoteMessage>[]);
+final ValueNotifier<List<FcmMessageRecord>> savedFcmMessagesNotifier = ValueNotifier<List<FcmMessageRecord>>(<FcmMessageRecord>[]);
 
 StreamSubscription<RemoteMessage>? _onMessageSub;
 StreamSubscription<RemoteMessage>? _onMessageOpenedAppSub;
@@ -36,6 +39,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     }
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     debugPrint('[FCM][Background] Received message id=${message.messageId}, data=${message.data}');
+
+    await FcmMessageRepository.instance.insert(FcmMessageRecord.fromRemoteMessage(message));
 
     // When a message has no `notification` block (data-only), show a local notification.
     if (message.notification == null && message.data.isNotEmpty) {
@@ -124,11 +129,39 @@ Future<void> initFirebaseMessaging({String topic = defaultFcmTopic}) async {
   }
 }
 
+Future<void> loadSavedFcmMessages() async {
+  try {
+    savedFcmMessagesNotifier.value = await FcmMessageRepository.instance.getAll();
+  } catch (e) {
+    debugPrint('[FCM] Failed to load saved messages: $e');
+  }
+}
+
 void recordReceivedFcmMessage(RemoteMessage message) {
   receivedFcmMessagesNotifier.value = <RemoteMessage>[
     message,
     ...receivedFcmMessagesNotifier.value,
   ];
+
+  final record = FcmMessageRecord.fromRemoteMessage(message);
+  unawaited(
+    FcmMessageRepository.instance.insert(record).then((saved) {
+      savedFcmMessagesNotifier.value = <FcmMessageRecord>[
+        saved,
+        ...savedFcmMessagesNotifier.value,
+      ];
+    }),
+  );
+}
+
+Future<void> clearSavedFcmMessages() async {
+  await FcmMessageRepository.instance.clear();
+  savedFcmMessagesNotifier.value = <FcmMessageRecord>[];
+}
+
+Future<void> deleteSavedFcmMessagesByTitle(String title) async {
+  await FcmMessageRepository.instance.deleteByTitle(title);
+  savedFcmMessagesNotifier.value = savedFcmMessagesNotifier.value.where((m) => m.title != title).toList();
 }
 
 Future<String?> refreshFcmToken() async {

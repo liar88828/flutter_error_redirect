@@ -20,6 +20,8 @@ Future<void> main() async {
   // Make sure your initNotif() handles web gracefully (or ignores it).
   await initNotif();
 
+  await loadSavedFcmMessages();
+
   await initFirebaseMessaging();
 
   await startPlatformPolling();
