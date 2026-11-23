@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 
+import 'error_log.dart';
+
 class FcmMessageRecord {
   const FcmMessageRecord({
     this.id,
@@ -18,6 +20,80 @@ class FcmMessageRecord {
   final String body;
   final Map<String, dynamic> data;
   final String receivedAt;
+
+  static final RegExp _bracketPrefixRegex = RegExp(r'^\[([^\]]+)\]\s*(.*)$');
+
+  int? get errorLogId => int.tryParse(data['id']?.toString() ?? '');
+
+  String get appName {
+    final fromData = data['app']?.toString().trim() ?? '';
+    if (fromData.isNotEmpty) return fromData;
+
+    final match = _bracketPrefixRegex.firstMatch(title.trim());
+    final fromTitle = match?.group(1)?.trim() ?? '';
+    if (fromTitle.isNotEmpty) return fromTitle;
+
+    return 'General';
+  }
+
+  String get errorClass {
+    final fromData = data['class']?.toString().trim() ?? '';
+    if (fromData.isNotEmpty) return fromData;
+
+    final match = _bracketPrefixRegex.firstMatch(title.trim());
+    final rest = match?.group(2)?.trim() ?? '';
+    if (rest.isNotEmpty) return rest;
+
+    final trimmedTitle = title.trim();
+    return trimmedTitle.isNotEmpty ? trimmedTitle : 'Unknown Error';
+  }
+
+  String get shortErrorClass => errorClass.split(r'\').last;
+
+  String get errorMessage {
+    final fromData = data['message']?.toString().trim() ?? '';
+    if (fromData.isNotEmpty) return fromData;
+    return body;
+  }
+
+  String get errorFile => data['file']?.toString().trim() ?? '';
+
+  String get errorLine => data['line']?.toString().trim() ?? '';
+
+  String get fileLocation {
+    if (errorFile.isNotEmpty && errorLine.isNotEmpty) return '$errorFile:$errorLine';
+    if (errorFile.isNotEmpty) return errorFile;
+    if (errorLine.isNotEmpty) return 'line $errorLine';
+    return '';
+  }
+
+  ErrorLog toErrorLog() {
+    String? nonEmpty(Object? value) {
+      final text = value?.toString().trim() ?? '';
+      return text.isEmpty ? null : text;
+    }
+
+    return ErrorLog(
+      id: errorLogId ?? id ?? 0,
+      app: appName,
+      className: errorClass,
+      message: errorMessage,
+      file: errorFile.isNotEmpty ? errorFile : 'Unknown file',
+      line: int.tryParse(errorLine) ?? 0,
+      deduplicationKey: nonEmpty(data['deduplication_key']),
+      trace: data['trace']?.toString() ?? '',
+      url: nonEmpty(data['url']),
+      method: nonEmpty(data['method']),
+      userId: int.tryParse(data['user_id']?.toString() ?? ''),
+      ip: nonEmpty(data['ip']),
+      count: int.tryParse(data['count']?.toString() ?? '') ?? 1,
+      context: data.isEmpty ? null : data,
+      resolvedAt: nonEmpty(data['resolved_at']),
+      createdAt: nonEmpty(data['created_at']) ?? receivedAt,
+      updatedAt: nonEmpty(data['updated_at']) ?? receivedAt,
+      user: null,
+    );
+  }
 
   factory FcmMessageRecord.fromRemoteMessage(RemoteMessage message, {DateTime? now}) {
     final data = Map<String, dynamic>.from(message.data);
@@ -85,6 +161,15 @@ class FcmMessageRecord {
     final grouped = <String, List<FcmMessageRecord>>{};
     for (final record in messages) {
       grouped.putIfAbsent(record.title, () => <FcmMessageRecord>[]).add(record);
+    }
+    return grouped;
+  }
+
+  static Map<String, Map<String, List<FcmMessageRecord>>> groupByAppAndClass(List<FcmMessageRecord> messages) {
+    final grouped = <String, Map<String, List<FcmMessageRecord>>>{};
+    for (final record in messages) {
+      final byClass = grouped.putIfAbsent(record.appName, () => <String, List<FcmMessageRecord>>{});
+      byClass.putIfAbsent(record.errorClass, () => <FcmMessageRecord>[]).add(record);
     }
     return grouped;
   }

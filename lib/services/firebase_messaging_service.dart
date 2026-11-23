@@ -154,6 +154,21 @@ Future<void> deleteSavedFcmMessagesByTitle(String title) async {
   savedFcmMessagesNotifier.value = savedFcmMessagesNotifier.value.where((m) => m.title != title).toList();
 }
 
+Future<void> deleteSavedFcmMessages(List<FcmMessageRecord> targets) async {
+  if (targets.isEmpty) return;
+
+  final ids = targets.map((m) => m.id).whereType<int>().toList();
+  if (ids.isNotEmpty) {
+    await FcmMessageRepository.instance.deleteByIds(ids);
+  }
+
+  final targetSet = targets.toSet();
+  final idSet = ids.toSet();
+  savedFcmMessagesNotifier.value = savedFcmMessagesNotifier.value
+      .where((m) => !targetSet.contains(m) && (m.id == null || !idSet.contains(m.id)))
+      .toList();
+}
+
 Future<String?> refreshFcmToken() async {
   if (!_isFcmSupportedPlatform) {
     fcmStatusNotifier.value = 'Unsupported platform ($defaultTargetPlatform)';

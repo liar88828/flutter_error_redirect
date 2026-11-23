@@ -85,6 +85,23 @@ class FcmMessageRepository {
     }
   }
 
+  Future<void> deleteByIds(List<int> ids) async {
+    if (ids.isEmpty) return;
+
+    if (kIsWeb) {
+      await _deleteByIdsPrefs(ids);
+      return;
+    }
+
+    try {
+      final db = await _db;
+      final placeholders = List<String>.filled(ids.length, '?').join(', ');
+      await db.delete(_tableName, where: 'id IN ($placeholders)', whereArgs: ids);
+    } catch (_) {
+      await _deleteByIdsPrefs(ids);
+    }
+  }
+
   Future<void> clear() async {
     if (kIsWeb) {
       final prefs = await SharedPreferences.getInstance();
@@ -134,6 +151,14 @@ class FcmMessageRepository {
   Future<void> _deleteByTitlePrefs(String title) async {
     final existing = await _getAllPrefs();
     final remaining = existing.where((e) => e.title != title).toList();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_prefsKey, jsonEncode(remaining.map((e) => e.toMap()).toList()));
+  }
+
+  Future<void> _deleteByIdsPrefs(List<int> ids) async {
+    final idSet = ids.toSet();
+    final existing = await _getAllPrefs();
+    final remaining = existing.where((e) => e.id == null || !idSet.contains(e.id)).toList();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefsKey, jsonEncode(remaining.map((e) => e.toMap()).toList()));
   }

@@ -8,6 +8,7 @@ class ErrorLog {
     required this.message,
     required this.file,
     required this.line,
+    this.deduplicationKey,
     required this.trace,
     required this.url,
     required this.method,
@@ -15,6 +16,7 @@ class ErrorLog {
     required this.ip,
     required this.count,
     required this.context,
+    this.resolvedAt,
     required this.createdAt,
     required this.updatedAt,
     required this.user,
@@ -26,6 +28,7 @@ class ErrorLog {
   final String message;
   final String file;
   final int line;
+  final String? deduplicationKey;
   final String trace;
   final String? url;
   final String? method;
@@ -33,6 +36,7 @@ class ErrorLog {
   final String? ip;
   final int count;
   final Map<String, dynamic>? context;
+  final String? resolvedAt;
   final String createdAt;
   final String updatedAt;
   final ErrorLogUser? user;
@@ -44,6 +48,7 @@ class ErrorLog {
     message: _readString(json['message']),
     file: _readString(json['file'], fallback: 'Unknown file'),
     line: _requiredInt(json, 'line'),
+    deduplicationKey: _optionalString(json['deduplication_key']),
     trace: _readString(json['trace']),
     url: _optionalString(json['url']),
     method: _optionalString(json['method']),
@@ -51,6 +56,7 @@ class ErrorLog {
     ip: _optionalString(json['ip']),
     count: _requiredInt(json, 'count'),
     context: _readContext(json['context']),
+    resolvedAt: _optionalString(json['resolved_at']),
     createdAt: _readString(json['created_at']),
     updatedAt: _readString(json['updated_at']),
     user: _readUser(json['user']),
@@ -63,6 +69,7 @@ class ErrorLog {
     'message': message,
     'file': file,
     'line': line,
+    if (deduplicationKey != null) 'deduplication_key': deduplicationKey,
     'trace': trace,
     'url': url,
     'method': method,
@@ -70,6 +77,7 @@ class ErrorLog {
     'ip': ip,
     'count': count,
     'context': context,
+    if (resolvedAt != null) 'resolved_at': resolvedAt,
     'created_at': createdAt,
     'updated_at': updatedAt,
     'user': user?.toJson(),

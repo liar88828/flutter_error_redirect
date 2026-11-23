@@ -7,8 +7,11 @@ import 'package:http/http.dart' as http;
 
 import '../constants/api_routes.dart';
 import '../models/api_config.dart';
+import '../models/fcm_message_record.dart';
 import '../repositories/api_config_repository_provider.dart';
 import '../services/firebase_messaging_service.dart';
+import '../widgets/error_app_list_card.dart';
+import 'app_error_classes_page.dart';
 
 class FirebaseDebugPage extends StatefulWidget {
   const FirebaseDebugPage({super.key});
@@ -229,6 +232,32 @@ class _FirebaseDebugPageState extends State<FirebaseDebugPage> {
         .showSnackBar(const SnackBar(content: Text('Simulated FCM message received & notification shown')));
   }
 
+  List<FcmMessageRecord> _readReceivedRecords() =>
+      receivedFcmMessagesNotifier.value.map(FcmMessageRecord.fromRemoteMessage).toList();
+
+  void _deleteReceivedRecords(List<FcmMessageRecord> targets) {
+    final targetKeys = targets.map((t) => '${t.messageId}|${t.appName}|${t.errorClass}|${t.receivedAt}').toSet();
+    receivedFcmMessagesNotifier.value = receivedFcmMessagesNotifier.value.where((msg) {
+      final record = FcmMessageRecord.fromRemoteMessage(msg);
+      final key = '${record.messageId}|${record.appName}|${record.errorClass}|${record.receivedAt}';
+      return !targetKeys.contains(key);
+    }).toList();
+  }
+
+  Future<void> _openSessionAppErrors(BuildContext context, String appName) async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => AppErrorClassesPage(
+          appName: appName,
+          messagesListenable: receivedFcmMessagesNotifier,
+          readMessages: _readReceivedRecords,
+          onDeleteMessages: _deleteReceivedRecords,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Firebase Debug')),
@@ -412,53 +441,15 @@ class _FirebaseDebugPageState extends State<FirebaseDebugPage> {
           ),
         ),
         const SizedBox(height: 16),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: Text('Received FCM Messages', style: Theme.of(context).textTheme.titleMedium)),
-                    TextButton.icon(
-                      onPressed: () => receivedFcmMessagesNotifier.value = <RemoteMessage>[],
-                      icon: const Icon(Icons.clear_all),
-                      label: const Text('Clear'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ValueListenableBuilder<List<RemoteMessage>>(
-                  valueListenable: receivedFcmMessagesNotifier,
-                  builder: (_, messages, _) {
-                    if (messages.isEmpty) {
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Text('No FCM messages received in this session yet.'),
-                      );
-                    }
-
-                    return Column(
-                      children: messages.map((msg) {
-                        final title = msg.notification?.title ?? '(no notification title)';
-                        final body = msg.notification?.body ?? '(no notification body)';
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.mark_email_read_outlined),
-                          title: Text(title),
-                          subtitle: SelectableText(
-                            '$body\n'
-                            'messageId: ${msg.messageId ?? 'n/a'}\n'
-                            'data: ${jsonEncode(msg.data)}',
-                          ),
-                        );
-                      }).toList(),
-                    );
-                  },
-                ),
-              ],
-            ),
+        ValueListenableBuilder<List<RemoteMessage>>(
+          valueListenable: receivedFcmMessagesNotifier,
+          builder: (context, messages, _) => ErrorAppListCard(
+            messages: messages.map(FcmMessageRecord.fromRemoteMessage).toList(),
+            title: 'Received FCM Messages',
+            emptyText: 'No FCM messages received in this session yet.',
+            onClear: () => receivedFcmMessagesNotifier.value = <RemoteMessage>[],
+            onDeleteAppMessages: _deleteReceivedRecords,
+            onTapApp: (appName) => _openSessionAppErrors(context, appName),
           ),
         ),
       ],

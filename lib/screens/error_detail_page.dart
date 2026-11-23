@@ -6,9 +6,14 @@ import 'package:http/http.dart' as http;
 import '../constants/api_routes.dart';
 import '../models/api_config.dart';
 import '../models/error_log.dart';
+import '../models/fcm_message_record.dart';
 import '../repositories/api_config_repository_provider.dart';
 
-Map<String, String> _apiHeaders(ApiConfig config) => {'X-Api-Key': config.apiToken, 'Accept': 'application/json'};
+Map<String, String> _apiHeaders(ApiConfig config) => {
+  'X-Error-Log-Key': config.apiToken,
+  'X-Api-Key': config.apiToken,
+  'Accept': 'application/json',
+};
 
 Future<ApiConfig> _resolveApiConfig(int? id) async {
   if (id == null) return apiConfigRepository.load();
@@ -20,17 +25,18 @@ Future<ApiConfig> _resolveApiConfig(int? id) async {
 String _shortClass(dynamic value) => value.toString().split('\\').last;
 
 class ErrorDetailPage extends StatefulWidget {
-  const ErrorDetailPage({super.key, required this.id, this.configId});
+  const ErrorDetailPage({super.key, required this.id, this.configId, this.initialRecord});
 
   final int id;
   final int? configId;
+  final FcmMessageRecord? initialRecord;
 
   @override
   State<ErrorDetailPage> createState() => _ErrorDetailPageState();
 }
 
 class _ErrorDetailPageState extends State<ErrorDetailPage> {
-  late Future<ErrorLog> detailFuture;
+  late Future<({ErrorLog log, String? fallbackNote})> detailFuture;
 
   @override
   void initState() {
@@ -38,16 +44,30 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
     detailFuture = _fetch();
   }
 
-  Future<ErrorLog> _fetch() async {
-    final config = await _resolveApiConfig(widget.configId);
-    final uri = ApiRoutes.errorLogByIdUri(config.apiUrl, widget.id);
-    final response = await http.get(uri, headers: _apiHeaders(config));
-    if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
-    final trimmed = response.body.trimLeft();
-    if (trimmed.startsWith('<')) {
-      throw FormatException('Expected JSON from $uri, but received HTML. Check your API Base URL.');
+  Future<({ErrorLog log, String? fallbackNote})> _fetch() async {
+    if (widget.id <= 0 && widget.initialRecord != null) {
+      return (log: widget.initialRecord!.toErrorLog(), fallbackNote: null);
     }
-    return ErrorLog.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+
+    try {
+      final config = await _resolveApiConfig(widget.configId);
+      final uri = ApiRoutes.errorLogByIdUri(config.apiUrl, widget.id);
+      final response = await http.get(uri, headers: _apiHeaders(config));
+      if (response.statusCode != 200) throw Exception('HTTP ${response.statusCode}');
+      final trimmed = response.body.trimLeft();
+      if (trimmed.startsWith('<')) {
+        throw FormatException('Expected JSON from $uri, but received HTML. Check your API Base URL.');
+      }
+      return (log: ErrorLog.fromJson(jsonDecode(response.body) as Map<String, dynamic>), fallbackNote: null);
+    } catch (error) {
+      if (widget.initialRecord != null) {
+        return (
+          log: widget.initialRecord!.toErrorLog(),
+          fallbackNote: 'Showing notification payload (full API record unavailable: $error)',
+        );
+      }
+      rethrow;
+    }
   }
 
   String _formatValue(Object? value) {
@@ -57,12 +77,20 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
   }
 
   Widget _buildInfoGrid(BuildContext context, ErrorLog log) {
+    final methodUrl = '${log.method ?? ''} ${log.url ?? ''}'.trim();
     final values = <(IconData, String, Object?)>[
-      (Icons.insert_drive_file_outlined, 'Location', '${log.file}:${log.line}'),
-      (Icons.call_made, 'Method / URL', '${log.method ?? '—'} ${log.url ?? ''}'.trim()),
-      (Icons.person_outline, 'User', log.user?.name ?? log.userId),
-      (Icons.language, 'IP address', log.ip),
-      (Icons.schedule, 'Created', log.createdAt),
+      (Icons.tag, 'ID', '#${log.id}'),
+      (Icons.apps_outlined, 'App', log.app),
+      (Icons.bug_report_outlined, 'Class', log.className),
+      (Icons.insert_drive_file_outlined, 'File & Line', '${log.file}:${log.line}'),
+      (Icons.fingerprint, 'Deduplication Key', log.deduplicationKey),
+      (Icons.repeat, 'Count', '${log.count}'),
+      (Icons.call_made, 'Method / URL', methodUrl.isEmpty ? null : methodUrl),
+      (Icons.person_outline, 'User ID', log.user?.name ?? log.userId),
+      (Icons.language, 'IP Address', log.ip),
+      (Icons.check_circle_outline, 'Resolved At', log.resolvedAt ?? 'Unresolved'),
+      (Icons.schedule, 'Created At', log.createdAt),
+      (Icons.update, 'Updated At', log.updatedAt),
     ];
 
     return LayoutBuilder(
@@ -125,7 +153,7 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('Error #${widget.id}')),
-    body: FutureBuilder<ErrorLog>(
+    body: FutureBuilder<({ErrorLog log, String? fallbackNote})>(
       future: detailFuture,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -157,7 +185,8 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
         }
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
 
-        final log = snapshot.data!;
+        final log = snapshot.data!.log;
+        final fallbackNote = snapshot.data!.fallbackNote;
         return SingleChildScrollView(
           child: Center(
             child: ConstrainedBox(
@@ -167,6 +196,16 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (fallbackNote != null) ...[
+                      Card(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                        child: ListTile(
+                          leading: const Icon(Icons.info_outline),
+                          title: Text(fallbackNote),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     Card(
                       color: Theme.of(context).colorScheme.errorContainer,
                       child: Padding(
@@ -185,6 +224,8 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
                                         ?.copyWith(color: Theme.of(context).colorScheme.onErrorContainer),
                                   ),
                                 ),
+                                if (log.app != null && log.app!.isNotEmpty)
+                                  Chip(label: Text(log.app!), visualDensity: VisualDensity.compact),
                               ],
                             ),
                             const SizedBox(height: 12),
@@ -199,6 +240,8 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
                     ),
                     const SizedBox(height: 16),
                     _buildInfoGrid(context, log),
+                    const SizedBox(height: 16),
+                    _buildSection(context, 'Message', Icons.message_outlined, log.message),
                     if (log.context != null) ...[
                       const SizedBox(height: 16),
                       _buildSection(context, 'Context', Icons.data_object, log.context),
