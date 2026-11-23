@@ -4,9 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/fcm_message_record.dart';
 import '../services/firebase_messaging_service.dart';
+import '../widgets/confirm_delete_dialog.dart';
 import 'error_detail_page.dart';
 
-class AppErrorClassesPage extends StatelessWidget {
+class AppErrorClassesPage extends StatefulWidget {
   const AppErrorClassesPage({
     super.key,
     required this.appName,
@@ -22,6 +23,20 @@ class AppErrorClassesPage extends StatelessWidget {
   final FutureOr<void> Function(List<FcmMessageRecord>)? onDeleteMessages;
   final VoidCallback? onRefresh;
 
+  @override
+  State<AppErrorClassesPage> createState() => _AppErrorClassesPageState();
+}
+
+class _AppErrorClassesPageState extends State<AppErrorClassesPage> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _openDetail(BuildContext context, FcmMessageRecord item) async {
     await Navigator.push<void>(
       context,
@@ -31,15 +46,24 @@ class AppErrorClassesPage extends StatelessWidget {
     );
   }
 
+  bool _matchesQuery(FcmMessageRecord item, String normalizedQuery) {
+    return item.errorClass.toLowerCase().contains(normalizedQuery) ||
+        item.shortErrorClass.toLowerCase().contains(normalizedQuery) ||
+        item.errorMessage.toLowerCase().contains(normalizedQuery) ||
+        item.errorFile.toLowerCase().contains(normalizedQuery) ||
+        item.errorLine.toLowerCase().contains(normalizedQuery) ||
+        item.fileLocation.toLowerCase().contains(normalizedQuery);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final listenable = messagesListenable ?? savedFcmMessagesNotifier;
-    final refreshAction = onRefresh ?? (messagesListenable == null ? loadSavedFcmMessages : null);
-    final deleteAction = onDeleteMessages ?? deleteSavedFcmMessages;
+    final listenable = widget.messagesListenable ?? savedFcmMessagesNotifier;
+    final refreshAction = widget.onRefresh ?? (widget.messagesListenable == null ? loadSavedFcmMessages : null);
+    final deleteAction = widget.onDeleteMessages ?? deleteSavedFcmMessages;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(appName),
+        title: Text(widget.appName),
         actions: [
           if (refreshAction != null)
             IconButton(
@@ -52,9 +76,9 @@ class AppErrorClassesPage extends StatelessWidget {
       body: ListenableBuilder(
         listenable: listenable,
         builder: (context, _) {
-          final messages = readMessages?.call() ?? savedFcmMessagesNotifier.value;
+          final messages = widget.readMessages?.call() ?? savedFcmMessagesNotifier.value;
           final groupedByApp = FcmMessageRecord.groupByAppAndClass(messages);
-          final classesMap = groupedByApp[appName] ?? const <String, List<FcmMessageRecord>>{};
+          final classesMap = groupedByApp[widget.appName] ?? const <String, List<FcmMessageRecord>>{};
 
           if (classesMap.isEmpty) {
             return Center(
@@ -65,78 +89,151 @@ class AppErrorClassesPage extends StatelessWidget {
                   children: [
                     Icon(Icons.inbox_outlined, size: 48, color: Theme.of(context).colorScheme.primary),
                     const SizedBox(height: 12),
-                    Text('No errors for $appName', style: Theme.of(context).textTheme.titleMedium),
+                    Text('No errors for ${widget.appName}', style: Theme.of(context).textTheme.titleMedium),
                   ],
                 ),
               ),
             );
           }
 
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: classesMap.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final entry = classesMap.entries.elementAt(index);
-              final errorClass = entry.key;
-              final items = entry.value;
-              final latest = items.first;
+          final normalizedQuery = _query.trim().toLowerCase();
+          final filteredEntries = normalizedQuery.isEmpty
+              ? classesMap.entries.toList()
+              : classesMap.entries
+                    .map((entry) {
+                      final matchingItems = entry.value.where((item) => _matchesQuery(item, normalizedQuery)).toList();
+                      return MapEntry(entry.key, matchingItems);
+                    })
+                    .where((entry) => entry.value.isNotEmpty)
+                    .toList();
 
-              return Card(
-                margin: EdgeInsets.zero,
-                clipBehavior: Clip.antiAlias,
-                child: ExpansionTile(
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  leading: CircleAvatar(
-                    radius: 16,
-                    child: Text('${items.length}', style: const TextStyle(fontSize: 12)),
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    hintText: 'Search class, message, file, or line…',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _query.isNotEmpty
+                        ? IconButton(
+                            tooltip: 'Clear search',
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _query = '');
+                            },
+                          )
+                        : null,
+                    border: const OutlineInputBorder(),
+                    isDense: true,
                   ),
-                  title: Text(
-                    latest.shortErrorClass,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    errorClass != latest.shortErrorClass ? errorClass : latest.errorMessage,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Delete class group',
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        onPressed: () => deleteAction(items),
-                      ),
-                      const Icon(Icons.expand_more),
-                    ],
-                  ),
-                  children: [
-                    const Divider(height: 1),
-                    ...items.map((item) {
-                      final location = item.fileLocation;
-                      final subtitleText = location.isNotEmpty
-                          ? '$location\n${item.receivedAt}'
-                          : item.receivedAt;
-
-                      return ListTile(
-                        dense: true,
-                        contentPadding: const EdgeInsets.only(left: 20, right: 12),
-                        title: Text(
-                          item.errorMessage,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(subtitleText),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => _openDetail(context, item),
-                      );
-                    }),
-                  ],
                 ),
-              );
-            },
+              ),
+              Expanded(
+                child: filteredEntries.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.search_off, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                              const SizedBox(height: 12),
+                              Text(
+                                'No matching errors for "$_query"',
+                                style: Theme.of(context).textTheme.titleMedium,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 8),
+                              TextButton(
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _query = '');
+                                },
+                                child: const Text('Clear search'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: filteredEntries.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final entry = filteredEntries[index];
+                          final errorClass = entry.key;
+                          final items = entry.value;
+                          final latest = items.first;
+
+                          return Card(
+                            margin: EdgeInsets.zero,
+                            clipBehavior: Clip.antiAlias,
+                            child: ExpansionTile(
+                              tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                              leading: CircleAvatar(
+                                radius: 16,
+                                child: Text('${items.length}', style: const TextStyle(fontSize: 12)),
+                              ),
+                              title: Text(
+                                latest.shortErrorClass,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Text(
+                                errorClass != latest.shortErrorClass ? errorClass : latest.errorMessage,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Delete class group',
+                                    icon: const Icon(Icons.delete_outline, size: 20),
+                                    onPressed: () async {
+                                      final confirmed = await confirmErrorDelete(
+                                        context,
+                                        targetLabel: latest.shortErrorClass,
+                                        count: items.length,
+                                      );
+                                      if (confirmed) await deleteAction(items);
+                                    },
+                                  ),
+                                  const Icon(Icons.expand_more),
+                                ],
+                              ),
+                              children: [
+                                const Divider(height: 1),
+                                ...items.map((item) {
+                                  final location = item.fileLocation;
+                                  final subtitleText = location.isNotEmpty
+                                      ? '$location\n${item.receivedAt}'
+                                      : item.receivedAt;
+
+                                  return ListTile(
+                                    dense: true,
+                                    contentPadding: const EdgeInsets.only(left: 20, right: 12),
+                                    title: Text(
+                                      item.errorMessage,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(subtitleText),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () => _openDetail(context, item),
+                                  );
+                                }),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              ),
+            ],
           );
         },
       ),

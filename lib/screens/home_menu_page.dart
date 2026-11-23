@@ -15,10 +15,7 @@ class HomeMenuPage extends StatelessWidget {
   }
 
   Future<void> _openAppErrors(BuildContext context, String appName) async {
-    await Navigator.push<void>(
-      context,
-      MaterialPageRoute<void>(builder: (_) => AppErrorClassesPage(appName: appName)),
-    );
+    await Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => AppErrorClassesPage(appName: appName)));
   }
 
   @override
@@ -26,10 +23,15 @@ class HomeMenuPage extends StatelessWidget {
     appBar: AppBar(
       title: const Text('Error Redirect'),
       actions: [
-        IconButton(
-          tooltip: 'Firebase debug',
+        TextButton.icon(
           onPressed: () => _openFirebaseDebug(context),
           icon: const Icon(Icons.notifications_active_outlined),
+          label: const Text('Firebase Debug'),
+        ),
+        IconButton(
+          tooltip: 'Tap test',
+          onPressed: showTapTestNotif,
+          icon: const Icon(Icons.touch_app_outlined),
         ),
       ],
     ),
@@ -45,36 +47,6 @@ class HomeMenuPage extends StatelessWidget {
             onClear: clearSavedFcmMessages,
             onDeleteAppMessages: deleteSavedFcmMessages,
             onTapApp: (appName) => _openAppErrors(context, appName),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Firebase Notifications', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                ValueListenableBuilder<String>(
-                  valueListenable: fcmStatusNotifier,
-                  builder: (_, status, _) => Text('Status: $status'),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () => _openFirebaseDebug(context),
-                      icon: const Icon(Icons.notifications_active_outlined),
-                      label: const Text('Firebase Debug'),
-                    ),
-                    ElevatedButton(onPressed: showTapTestNotif, child: const Text('Tap test')),
-                  ],
-                ),
-              ],
-            ),
           ),
         ),
       ],
