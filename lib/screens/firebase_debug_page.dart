@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
@@ -128,11 +128,7 @@ class _FirebaseDebugPageState extends State<FirebaseDebugPage> {
         'title': titleController.text.trim(),
         'message': bodyController.text.trim(),
       };
-      final response = await http.post(
-        uri,
-        headers: _laravelHeaders(config),
-        body: jsonEncode(body),
-      );
+      final response = await http.post(uri, headers: _laravelHeaders(config), body: jsonEncode(body));
       stopwatch.stop();
       if (!mounted) return;
       setState(() {
@@ -180,9 +176,7 @@ class _FirebaseDebugPageState extends State<FirebaseDebugPage> {
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(token == null ? 'Could not get FCM token (check status above)' : 'FCM token updated'),
-        ),
+        SnackBar(content: Text(token == null ? 'Could not get FCM token (check status above)' : 'FCM token updated')),
       );
     } finally {
       if (mounted) {
@@ -219,10 +213,7 @@ class _FirebaseDebugPageState extends State<FirebaseDebugPage> {
 
     final simulated = RemoteMessage(
       messageId: 'local-sim-${DateTime.now().millisecondsSinceEpoch}',
-      notification: RemoteNotification(
-        title: titleController.text.trim(),
-        body: bodyController.text.trim(),
-      ),
+      notification: RemoteNotification(title: titleController.text.trim(), body: bodyController.text.trim()),
       data: <String, String>{
         ...dataMap,
         // Keep simulated notifications from opening a remote ErrorDetailPage on tap.
@@ -234,9 +225,8 @@ class _FirebaseDebugPageState extends State<FirebaseDebugPage> {
     await showLocalNotificationFromMessage(simulated);
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Simulated FCM message received & notification shown')),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Simulated FCM message received & notification shown')));
   }
 
   @override
@@ -276,7 +266,10 @@ class _FirebaseDebugPageState extends State<FirebaseDebugPage> {
                             OutlinedButton.icon(
                               onPressed: refreshingToken ? null : _refreshToken,
                               icon: refreshingToken
-                                  ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                  ? const SizedBox.square(
+                                      dimension: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
                                   : const Icon(Icons.refresh),
                               label: Text(refreshingToken ? 'Registering…' : 'Refresh Token'),
                             ),
@@ -373,9 +366,7 @@ class _FirebaseDebugPageState extends State<FirebaseDebugPage> {
                   onSelectionChanged: (selection) {
                     setState(() {
                       targetIsTopic = selection.first;
-                      targetController.text = targetIsTopic
-                          ? defaultFcmTopic
-                          : (fcmTokenNotifier.value ?? '');
+                      targetController.text = targetIsTopic ? defaultFcmTopic : (fcmTokenNotifier.value ?? '');
                     });
                   },
                 ),
@@ -390,18 +381,12 @@ class _FirebaseDebugPageState extends State<FirebaseDebugPage> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: titleController,
-                  decoration: const InputDecoration(
-                    labelText: 'Notification Title',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: 'Notification Title', border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: bodyController,
-                  decoration: const InputDecoration(
-                    labelText: 'Notification Body',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: 'Notification Body', border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -435,9 +420,7 @@ class _FirebaseDebugPageState extends State<FirebaseDebugPage> {
               children: [
                 Row(
                   children: [
-                    Expanded(
-                      child: Text('Received FCM Messages', style: Theme.of(context).textTheme.titleMedium),
-                    ),
+                    Expanded(child: Text('Received FCM Messages', style: Theme.of(context).textTheme.titleMedium)),
                     TextButton.icon(
                       onPressed: () => receivedFcmMessagesNotifier.value = <RemoteMessage>[],
                       icon: const Icon(Icons.clear_all),

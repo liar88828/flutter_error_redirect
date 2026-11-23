@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/api_config.dart';
@@ -38,9 +38,7 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not load saved settings: $error')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not load saved settings: $error')));
       }
     }
     if (mounted) setState(() => loading = false);
@@ -59,9 +57,7 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
         apiToken: tokenController.text.trim(),
         isActive: widget.config?.isActive ?? false,
       );
-      final savedId = widget.config == null
-          ? await apiConfigRepository.create(config)
-          : widget.config!.id;
+      final savedId = widget.config == null ? await apiConfigRepository.create(config) : widget.config!.id;
       if (widget.config != null) {
         await apiConfigRepository.update(config);
       }
@@ -71,9 +67,7 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save settings: $error')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save settings: $error')));
       }
       if (mounted) setState(() => saving = false);
     }
@@ -89,18 +83,11 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(
-      widget.config == null
-          ? 'Add API Configuration'
-          : 'Edit API Configuration',
-    ),
+    title: Text(widget.config == null ? 'Add API Configuration' : 'Edit API Configuration'),
     content: SizedBox(
       width: 440,
       child: loading
-          ? const SizedBox(
-              height: 120,
-              child: Center(child: CircularProgressIndicator()),
-            )
+          ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
           : Form(
               key: formKey,
               child: SingleChildScrollView(
@@ -115,10 +102,7 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
                         border: OutlineInputBorder(),
                       ),
                       textCapitalization: TextCapitalization.words,
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Enter a configuration name'
-                          : null,
+                      validator: (value) => value == null || value.trim().isEmpty ? 'Enter a configuration name' : null,
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
@@ -131,9 +115,7 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
                       keyboardType: TextInputType.url,
                       validator: (value) {
                         final uri = Uri.tryParse(value?.trim() ?? '');
-                        if (uri == null ||
-                            !uri.hasAuthority ||
-                            !['http', 'https'].contains(uri.scheme)) {
+                        if (uri == null || !uri.hasAuthority || !['http', 'https'].contains(uri.scheme)) {
                           return 'Enter a valid http:// or https:// URL';
                         }
                         return null;
@@ -148,19 +130,11 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
                         border: const OutlineInputBorder(),
                         suffixIcon: IconButton(
                           tooltip: obscureToken ? 'Show token' : 'Hide token',
-                          icon: Icon(
-                            obscureToken
-                                ? Icons.visibility
-                                : Icons.visibility_off,
-                          ),
-                          onPressed: () =>
-                              setState(() => obscureToken = !obscureToken),
+                          icon: Icon(obscureToken ? Icons.visibility : Icons.visibility_off),
+                          onPressed: () => setState(() => obscureToken = !obscureToken),
                         ),
                       ),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Enter the API token'
-                          : null,
+                      validator: (value) => value == null || value.trim().isEmpty ? 'Enter the API token' : null,
                     ),
                   ],
                 ),
@@ -168,17 +142,11 @@ class _ApiSettingsDialogState extends State<ApiSettingsDialog> {
             ),
     ),
     actions: [
-      TextButton(
-        onPressed: saving ? null : () => Navigator.pop(context, false),
-        child: const Text('Cancel'),
-      ),
+      TextButton(onPressed: saving ? null : () => Navigator.pop(context, false), child: const Text('Cancel')),
       FilledButton.icon(
         onPressed: loading || saving ? null : _saveConfig,
         icon: saving
-            ? const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
+            ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
             : const Icon(Icons.save),
         label: Text(
           saving

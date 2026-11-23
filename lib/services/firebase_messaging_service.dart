@@ -15,8 +15,12 @@ const String defaultFcmTopic = 'error-logs';
 
 final ValueNotifier<String?> fcmTokenNotifier = ValueNotifier<String?>(null);
 final ValueNotifier<String> fcmStatusNotifier = ValueNotifier<String>('Not initialized');
-final ValueNotifier<List<RemoteMessage>> receivedFcmMessagesNotifier = ValueNotifier<List<RemoteMessage>>(<RemoteMessage>[]);
-final ValueNotifier<List<FcmMessageRecord>> savedFcmMessagesNotifier = ValueNotifier<List<FcmMessageRecord>>(<FcmMessageRecord>[]);
+final ValueNotifier<List<RemoteMessage>> receivedFcmMessagesNotifier = ValueNotifier<List<RemoteMessage>>(
+  <RemoteMessage>[],
+);
+final ValueNotifier<List<FcmMessageRecord>> savedFcmMessagesNotifier = ValueNotifier<List<FcmMessageRecord>>(
+  <FcmMessageRecord>[],
+);
 
 StreamSubscription<RemoteMessage>? _onMessageSub;
 StreamSubscription<RemoteMessage>? _onMessageOpenedAppSub;
@@ -77,18 +81,10 @@ Future<void> initFirebaseMessaging({String topic = defaultFcmTopic}) async {
 
     final messaging = FirebaseMessaging.instance;
 
-    final settings = await messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    final settings = await messaging.requestPermission(alert: true, badge: true, sound: true);
     debugPrint('[FCM] Permission status: ${settings.authorizationStatus}');
 
-    await messaging.setForegroundNotificationPresentationOptions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    await messaging.setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true);
 
     _onTokenRefreshSub ??= messaging.onRegistered.listen((token) {
       fcmTokenNotifier.value = token;
@@ -138,18 +134,12 @@ Future<void> loadSavedFcmMessages() async {
 }
 
 void recordReceivedFcmMessage(RemoteMessage message) {
-  receivedFcmMessagesNotifier.value = <RemoteMessage>[
-    message,
-    ...receivedFcmMessagesNotifier.value,
-  ];
+  receivedFcmMessagesNotifier.value = <RemoteMessage>[message, ...receivedFcmMessagesNotifier.value];
 
   final record = FcmMessageRecord.fromRemoteMessage(message);
   unawaited(
     FcmMessageRepository.instance.insert(record).then((saved) {
-      savedFcmMessagesNotifier.value = <FcmMessageRecord>[
-        saved,
-        ...savedFcmMessagesNotifier.value,
-      ];
+      savedFcmMessagesNotifier.value = <FcmMessageRecord>[saved, ...savedFcmMessagesNotifier.value];
     }),
   );
 }
@@ -202,7 +192,8 @@ typedef LocalNotificationPresenter = Future<void> Function({
   final errorClass = data['class']?.toString();
   final rawMessage = data['message']?.toString();
 
-  final title = message.notification?.title ??
+  final title =
+      message.notification?.title ??
       (errorClass != null && errorClass.isNotEmpty
           ? '${appName != null && appName.isNotEmpty ? '[$appName] ' : ''}${shortClass(errorClass)}'
           : 'Error Alert');
@@ -212,29 +203,16 @@ typedef LocalNotificationPresenter = Future<void> Function({
   final notificationId = (errorId != null && errorId > 0)
       ? errorId
       : (message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch) & 0x7fffffff;
-  final payload = (errorId != null && errorId > 0)
-      ? jsonEncode({
-          'error_id': errorId,
-          if (configId != null) 'config_id': configId,
-        })
-      : null;
+  final payload = (errorId != null && errorId > 0) ? jsonEncode({'error_id': errorId, 'config_id': ?configId}) : null;
 
   return (id: notificationId, title: title, body: body, payload: payload);
 }
 
-Future<void> showLocalNotificationFromMessage(
-  RemoteMessage message, {
-  LocalNotificationPresenter? presenter,
-}) async {
+Future<void> showLocalNotificationFromMessage(RemoteMessage message, {LocalNotificationPresenter? presenter}) async {
   final built = buildFcmNotificationPayload(message);
   final show = presenter ?? showErrorNotification;
 
-  await show(
-    id: built.id,
-    title: built.title,
-    body: built.body,
-    payload: built.payload,
-  );
+  await show(id: built.id, title: built.title, body: built.body, payload: built.payload);
 }
 
 ({int errorId, int? configId})? parseFcmTapTarget(RemoteMessage message) {

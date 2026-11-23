@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_error_redirect/models/fcm_message_record.dart';
 import 'package:flutter_error_redirect/screens/firebase_debug_page.dart';
 import 'package:flutter_error_redirect/screens/home_menu_page.dart';
