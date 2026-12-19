@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../core/api.dart';
+import '../core/auth_session.dart';
 
 class ScanQrLogin extends StatefulWidget {
   const ScanQrLogin({super.key});
@@ -97,7 +98,12 @@ class _ScanQrLoginState extends State<ScanQrLogin> {
         }
       }
     } catch (_) {
-      // Fall back to password confirmation if biometrics are unavailable on this device.
+      return null;
+    }
+
+    final savedPassword = await AuthSession.getPassword();
+    if (savedPassword != null && savedPassword.isNotEmpty) {
+      return savedPassword;
     }
 
     if (!mounted) return null;

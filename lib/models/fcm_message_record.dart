@@ -60,6 +60,18 @@ class FcmMessageRecord {
 
   String get errorLine => data['line']?.toString().trim() ?? '';
 
+  String get logLevel {
+    for (final key in const ['level', 'severity', 'level_name', 'type']) {
+      final value = data[key]?.toString().trim().toLowerCase() ?? '';
+      if (value.isNotEmpty) return value;
+    }
+    final combined = '$title $errorClass $errorMessage'.toLowerCase();
+    for (final level in const ['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug']) {
+      if (RegExp('\\b$level\\b').hasMatch(combined)) return level;
+    }
+    return '';
+  }
+
   String get fileLocation {
     if (errorFile.isNotEmpty && errorLine.isNotEmpty) return '$errorFile:$errorLine';
     if (errorFile.isNotEmpty) return errorFile;

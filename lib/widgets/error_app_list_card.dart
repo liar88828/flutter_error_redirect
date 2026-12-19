@@ -139,56 +139,88 @@ class _ErrorAppListCardState extends State<ErrorAppListCard> {
               final classesMap = appEntry.value;
               final appItems = classesMap.values.expand((list) => list).toList();
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                decoration: BoxDecoration(
-                  border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  leading: Icon(Icons.apps, color: Theme.of(context).colorScheme.primary),
-                  title: Text(
-                    appName,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    '${classesMap.length} ${classesMap.length == 1 ? 'class' : 'classes'} · '
-                    '${appItems.length} ${appItems.length == 1 ? 'error' : 'errors'}',
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Chip(
-                        label: Text('${appItems.length}'),
-                        visualDensity: VisualDensity.compact,
-                        padding: EdgeInsets.zero,
-                      ),
-                      if (widget.onDeleteAppMessages != null)
-                        IconButton(
-                          tooltip: 'Delete app messages',
-                          icon: const Icon(Icons.delete_outline, size: 20),
-                          onPressed: () async {
-                            final confirmed = await confirmErrorDelete(
-                              context,
-                              targetLabel: appName,
-                              count: appItems.length,
-                            );
-                            if (confirmed) widget.onDeleteAppMessages!(appItems);
-                          },
-                        ),
-                      const Icon(Icons.chevron_right),
-                    ],
-                  ),
-                  onTap: () => widget.onTapApp(appName),
-                ),
+              return _ErrorAppListItem(
+                appName: appName,
+                classCount: classesMap.length,
+                appItems: appItems,
+                onTap: () => widget.onTapApp(appName),
+                onDelete: widget.onDeleteAppMessages == null
+                    ? null
+                    : () async {
+                        final confirmed = await confirmErrorDelete(
+                          context,
+                          targetLabel: appName,
+                          count: appItems.length,
+                        );
+                        if (confirmed) widget.onDeleteAppMessages!(appItems);
+                      },
               );
             }),
         ],
       ],
+    );
+  }
+}
+
+class _ErrorAppListItem extends StatelessWidget {
+  const _ErrorAppListItem({
+    required this.appName,
+    required this.classCount,
+    required this.appItems,
+    required this.onTap,
+    this.onDelete,
+  });
+
+  final String appName;
+  final int classCount;
+  final List<FcmMessageRecord> appItems;
+  final VoidCallback onTap;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        border: Border.all(color: colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: ListTile(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        leading: Icon(Icons.apps, color: colorScheme.primary),
+        title: Text(
+          appName,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: colorScheme.primary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(
+          '$classCount ${classCount == 1 ? 'class' : 'classes'} · '
+          '${appItems.length} ${appItems.length == 1 ? 'error' : 'errors'}',
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Chip(
+              label: Text('${appItems.length}'),
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+            ),
+            if (onDelete != null)
+              IconButton(
+                tooltip: 'Delete app messages',
+                icon: const Icon(Icons.delete_outline, size: 20),
+                onPressed: onDelete,
+              ),
+            const Icon(Icons.chevron_right),
+          ],
+        ),
+        onTap: onTap,
+      ),
     );
   }
 }

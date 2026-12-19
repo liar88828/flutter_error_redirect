@@ -21,15 +21,24 @@ class HomeMenuPage extends StatefulWidget {
 class _HomeMenuPageState extends State<HomeMenuPage> {
   int _selectedIndex = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    _ensureCompleteSession();
+  }
+
+  Future<void> _ensureCompleteSession() async {
+    if (AuthSession.instance.currentUser != null && !await AuthSession.hasCompleteSession()) {
+      await AuthSession.instance.clearLocalSession();
+    }
+  }
+
   Future<void> _openFirebaseDebug(BuildContext context) async {
     await Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => const FirebaseDebugPage()));
   }
 
   Future<void> _openScanQrLogin(BuildContext context) async {
-    final approved = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute<bool>(builder: (_) => const ScanQrLogin()),
-    );
+    final approved = await Navigator.push<bool>(context, MaterialPageRoute<bool>(builder: (_) => const ScanQrLogin()));
     if (approved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Web login approved')));
     }
@@ -64,10 +73,7 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
     final displayName = (userName != null && userName.isNotEmpty) ? userName : userEmail;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Error Redirect'),
-        centerTitle: false,
-      ),
+      appBar: AppBar(title: const Text('Error Redirect'), centerTitle: false),
       body: IndexedStack(
         index: _selectedIndex,
         children: [
@@ -78,10 +84,7 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
             onTapApp: (appName) => _openAppErrors(context, appName),
           ),
           _QrTab(onScanQr: () => _openScanQrLogin(context)),
-          _DebugTab(
-            onOpenFirebaseDebug: () => _openFirebaseDebug(context),
-            onTapTest: showTapTestNotif,
-          ),
+          _DebugTab(onOpenFirebaseDebug: () => _openFirebaseDebug(context), onTapTest: showTapTestNotif),
           _SettingsTab(
             displayName: displayName,
             userEmail: userEmail,
@@ -94,11 +97,7 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) => setState(() => _selectedIndex = index),
         destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
-          ),
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           NavigationDestination(
             icon: Icon(Icons.qr_code_scanner_outlined),
             selectedIcon: Icon(Icons.qr_code_scanner),
@@ -121,12 +120,7 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
 }
 
 class _HomeTab extends StatelessWidget {
-  const _HomeTab({
-    required this.displayName,
-    required this.userEmail,
-    required this.onScanQr,
-    required this.onTapApp,
-  });
+  const _HomeTab({required this.displayName, required this.userEmail, required this.onScanQr, required this.onTapApp});
 
   final String displayName;
   final String userEmail;
@@ -162,11 +156,7 @@ class _HomeTab extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: _StatPill(
-                          icon: Icons.apps_outlined,
-                          label: 'Apps',
-                          value: '$appCount',
-                        ),
+                        child: _StatPill(icon: Icons.apps_outlined, label: 'Apps', value: '$appCount'),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -188,6 +178,7 @@ class _HomeTab extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.all(14),
                       child: ErrorAppListCard(
+                        // card master
                         messages: messages,
                         title: 'Received Messages',
                         onRefresh: loadSavedFcmMessages,
@@ -264,10 +255,7 @@ class _QrTab extends StatelessWidget {
 }
 
 class _DebugTab extends StatelessWidget {
-  const _DebugTab({
-    required this.onOpenFirebaseDebug,
-    required this.onTapTest,
-  });
+  const _DebugTab({required this.onOpenFirebaseDebug, required this.onTapTest});
 
   final VoidCallback onOpenFirebaseDebug;
   final VoidCallback onTapTest;
@@ -338,11 +326,7 @@ class _SettingsTab extends StatelessWidget {
           ),
           child: Column(
             children: [
-              ListTile(
-                leading: const Icon(Icons.person_outline),
-                title: Text(displayName),
-                subtitle: Text(userEmail),
-              ),
+              ListTile(leading: const Icon(Icons.person_outline), title: Text(displayName), subtitle: Text(userEmail)),
               const Divider(height: 1),
               ValueListenableBuilder<String>(
                 valueListenable: AuthApiConfig.baseUrlNotifier,
@@ -393,10 +377,7 @@ class _AccountHeaderCard extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         gradient: LinearGradient(
-          colors: [
-            colorScheme.primaryContainer.withValues(alpha: 0.85),
-            colorScheme.surfaceContainerHighest,
-          ],
+          colors: [colorScheme.primaryContainer.withValues(alpha: 0.85), colorScheme.surfaceContainerHighest],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -446,11 +427,7 @@ class _AccountHeaderCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          IconButton.filledTonal(
-            tooltip: 'Quick QR Scan',
-            onPressed: onScanQr,
-            icon: const Icon(Icons.qr_code_2),
-          ),
+          IconButton.filledTonal(tooltip: 'Quick QR Scan', onPressed: onScanQr, icon: const Icon(Icons.qr_code_2)),
         ],
       ),
     );
@@ -458,11 +435,7 @@ class _AccountHeaderCard extends StatelessWidget {
 }
 
 class _StatPill extends StatelessWidget {
-  const _StatPill({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+  const _StatPill({required this.icon, required this.label, required this.value});
 
   final IconData icon;
   final String label;
