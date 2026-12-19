@@ -13,6 +13,7 @@ import '../models/api_config.dart';
 import '../models/notification_summary.dart';
 import '../repositories/api_config_repository_provider.dart';
 import '../screens/error_detail_page.dart'; // adjust to the real path
+import 'login_challenge_service.dart';
 
 final notif = FlutterLocalNotificationsPlugin();
 
@@ -265,6 +266,10 @@ void _onNotifTap(NotificationResponse response) {
 
   try {
     final data = jsonDecode(payload) as Map<String, dynamic>;
+    if (data['type'] == 'login_challenge') {
+      LoginChallengeService.instance.openChallengeFromPayload(data);
+      return;
+    }
     final errorId = (data['error_id'] as num?)?.toInt();
     final configId = (data['config_id'] as num?)?.toInt();
     debugPrint('[Notif] parsed payload: error_id=$errorId config_id=$configId');

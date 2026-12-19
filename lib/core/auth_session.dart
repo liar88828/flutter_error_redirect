@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../services/login_challenge_service.dart';
 import 'api.dart';
 
 class AuthSession {
@@ -35,6 +36,9 @@ class AuthSession {
     try {
       final response = await dio.get<Map<String, dynamic>>('/user');
       _currentUser = response.data;
+      if (_currentUser != null) {
+        LoginChallengeService.instance.start();
+      }
     } catch (_) {
       await _storage.delete(key: _tokenKey);
       _currentUser = null;
@@ -62,6 +66,7 @@ class AuthSession {
     _currentUser = user is Map<String, dynamic> ? user : <String, dynamic>{'email': email};
     _restored = true;
     _controller.add(_currentUser);
+    LoginChallengeService.instance.start();
   }
 
   Future<void> logout() async {
@@ -78,6 +83,7 @@ class AuthSession {
   }
 
   Future<void> clearLocalSession() async {
+    LoginChallengeService.instance.stop();
     await _storage.delete(key: _tokenKey);
     _currentUser = null;
     _restored = true;
