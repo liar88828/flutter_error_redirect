@@ -1,7 +1,8 @@
 import 'dart:convert';
+import 'dart:isolate';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import '../constants/api_routes.dart';
 import '../models/api_config.dart';
@@ -24,6 +25,14 @@ Future<ApiConfig> _resolveApiConfig(int? id) async {
 
 String _shortClass(dynamic value) => value.toString().split('\\').last;
 
+String _formatValue(Object? value) {
+  if (value == null || value.toString().isEmpty) return 'Not provided';
+  if (value is Map || value is List) return const JsonEncoder.withIndent('  ').convert(value);
+  return value.toString();
+}
+
+typedef _DetailResult = ({ErrorLog log, String? fallbackNote, String? formattedContext});
+
 class ErrorDetailPage extends StatefulWidget {
   const ErrorDetailPage({super.key, required this.id, this.configId, this.initialRecord});
 
@@ -36,7 +45,7 @@ class ErrorDetailPage extends StatefulWidget {
 }
 
 class _ErrorDetailPageState extends State<ErrorDetailPage> {
-  late Future<({ErrorLog log, String? fallbackNote})> detailFuture;
+  late Future<_DetailResult> detailFuture;
 
   @override
   void initState() {
@@ -44,9 +53,15 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
     detailFuture = _fetch();
   }
 
-  Future<({ErrorLog log, String? fallbackNote})> _fetch() async {
+  Future<_DetailResult> _buildFromRecord(FcmMessageRecord record, {String? fallbackNote}) async {
+    final log = record.toErrorLog();
+    final formattedContext = log.context == null ? null : await Isolate.run(() => _formatValue(log.context));
+    return (log: log, fallbackNote: fallbackNote, formattedContext: formattedContext);
+  }
+
+  Future<_DetailResult> _fetch() async {
     if (widget.id <= 0 && widget.initialRecord != null) {
-      return (log: widget.initialRecord!.toErrorLog(), fallbackNote: null);
+      return _buildFromRecord(widget.initialRecord!);
     }
 
     try {
@@ -58,11 +73,17 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
       if (trimmed.startsWith('<')) {
         throw FormatException('Expected JSON from $uri, but received HTML. Check your API Base URL.');
       }
-      return (log: ErrorLog.fromJson(jsonDecode(response.body) as Map<String, dynamic>), fallbackNote: null);
+
+      final body = response.body;
+      return await Isolate.run(() {
+        final log = ErrorLog.fromJson(jsonDecode(body) as Map<String, dynamic>);
+        final formattedContext = log.context == null ? null : _formatValue(log.context);
+        return (log: log, fallbackNote: null, formattedContext: formattedContext);
+      });
     } catch (error) {
       if (widget.initialRecord != null) {
-        return (
-          log: widget.initialRecord!.toErrorLog(),
+        return _buildFromRecord(
+          widget.initialRecord!,
           fallbackNote: 'Showing notification payload (full API record unavailable: $error)',
         );
       }
@@ -70,13 +91,157 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
     }
   }
 
-  String _formatValue(Object? value) {
-    if (value == null || value.toString().isEmpty) return 'Not provided';
-    if (value is Map || value is List) return const JsonEncoder.withIndent('  ').convert(value);
-    return value.toString();
+  void _retry() {
+    setState(() {
+      detailFuture = _fetch();
+    });
   }
 
-  Widget _buildInfoGrid(BuildContext context, ErrorLog log) {
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text('Error #${widget.id}')),
+    body: FutureBuilder<_DetailResult>(
+      future: detailFuture,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _ErrorDetailLoadFailure(error: snapshot.error, onRetry: _retry);
+        }
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+
+        final result = snapshot.data!;
+        final log = result.log;
+        final fallbackNote = result.fallbackNote;
+
+        return SingleChildScrollView(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1100),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (fallbackNote != null) ...[
+                      Card(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                        child: ListTile(
+                          leading: const Icon(Icons.info_outline),
+                          title: Text(fallbackNote),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    _ErrorDetailHeaderCard(log: log),
+                    const SizedBox(height: 16),
+                    _ErrorInfoGrid(log: log),
+                    const SizedBox(height: 16),
+                    _DetailCodeSection(title: 'Message', icon: Icons.message_outlined, text: _formatValue(log.message)),
+                    if (result.formattedContext != null) ...[
+                      const SizedBox(height: 16),
+                      _DetailCodeSection(
+                        title: 'Context',
+                        icon: Icons.data_object,
+                        text: result.formattedContext!,
+                      ),
+                    ],
+                    if (log.trace.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      _DetailCodeSection(title: 'Stack trace', icon: Icons.code, text: _formatValue(log.trace)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _ErrorDetailLoadFailure extends StatelessWidget {
+  const _ErrorDetailLoadFailure({required this.error, required this.onRetry});
+
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_outlined, size: 44, color: theme.colorScheme.error),
+            const SizedBox(height: 12),
+            Text('Could not load error details', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text('$error', textAlign: TextAlign.center),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try again'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorDetailHeaderCard extends StatelessWidget {
+  const _ErrorDetailHeaderCard({required this.log});
+
+  final ErrorLog log;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Card(
+      color: colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.error_outline, color: colorScheme.onErrorContainer),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SelectableText(
+                    _shortClass(log.className),
+                    style: theme.textTheme.titleLarge?.copyWith(color: colorScheme.onErrorContainer),
+                  ),
+                ),
+                if (log.app != null && log.app!.isNotEmpty)
+                  Chip(label: Text(log.app!), visualDensity: VisualDensity.compact),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              log.message,
+              style: theme.textTheme.bodyLarge?.copyWith(color: colorScheme.onErrorContainer),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorInfoGrid extends StatelessWidget {
+  const _ErrorInfoGrid({required this.log});
+
+  final ErrorLog log;
+
+  @override
+  Widget build(BuildContext context) {
     final methodUrl = '${log.method ?? ''} ${log.url ?? ''}'.trim();
     final values = <(IconData, String, Object?)>[
       (Icons.tag, 'ID', '#${log.id}'),
@@ -103,14 +268,7 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
               .map(
                 (entry) => SizedBox(
                   width: itemWidth,
-                  child: Card(
-                    margin: EdgeInsets.zero,
-                    child: ListTile(
-                      leading: Icon(entry.$1, color: Theme.of(context).colorScheme.primary),
-                      title: Text(entry.$2, style: Theme.of(context).textTheme.labelMedium),
-                      subtitle: SelectableText(_formatValue(entry.$3)),
-                    ),
-                  ),
+                  child: _ErrorInfoCard(icon: entry.$1, label: entry.$2, value: _formatValue(entry.$3)),
                 ),
               )
               .toList(),
@@ -118,145 +276,70 @@ class _ErrorDetailPageState extends State<ErrorDetailPage> {
       },
     );
   }
+}
 
-  Widget _buildSection(BuildContext context, String title, IconData icon, Object? value) {
-    final text = _formatValue(value);
+class _ErrorInfoCard extends StatelessWidget {
+  const _ErrorInfoCard({required this.icon, required this.label, required this.value});
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(width: 8),
-                Text(title, style: Theme.of(context).textTheme.titleMedium),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: Icon(icon, color: theme.colorScheme.primary),
+        title: Text(label, style: theme.textTheme.labelMedium),
+        subtitle: SelectableText(value),
+      ),
+    );
+  }
+}
+
+class _DetailCodeSection extends StatelessWidget {
+  const _DetailCodeSection({required this.title, required this.icon, required this.text});
+
+  final String title;
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return RepaintBoundary(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: theme.colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Text(title, style: theme.textTheme.titleMedium),
+                ],
               ),
-              child: SelectableText(text, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.5)),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: SelectableText(
+                  text,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12, height: 1.5),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Error #${widget.id}')),
-    body: FutureBuilder<({ErrorLog log, String? fallbackNote})>(
-      future: detailFuture,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.cloud_off_outlined, size: 44, color: Theme.of(context).colorScheme.error),
-                  const SizedBox(height: 12),
-                  Text('Could not load error details', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 6),
-                  Text('${snapshot.error}', textAlign: TextAlign.center),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        detailFuture = _fetch();
-                      });
-                    },
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Try again'),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-
-        final log = snapshot.data!.log;
-        final fallbackNote = snapshot.data!.fallbackNote;
-        return SingleChildScrollView(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1100),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (fallbackNote != null) ...[
-                      Card(
-                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                        child: ListTile(
-                          leading: const Icon(Icons.info_outline),
-                          title: Text(fallbackNote),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    Card(
-                      color: Theme.of(context).colorScheme.errorContainer,
-                      child: Padding(
-                        padding: const EdgeInsets.all(22),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.error_outline, color: Theme.of(context).colorScheme.onErrorContainer),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: SelectableText(
-                                    _shortClass(log.className),
-                                    style: Theme.of(context).textTheme.titleLarge
-                                        ?.copyWith(color: Theme.of(context).colorScheme.onErrorContainer),
-                                  ),
-                                ),
-                                if (log.app != null && log.app!.isNotEmpty)
-                                  Chip(label: Text(log.app!), visualDensity: VisualDensity.compact),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            SelectableText(
-                              log.message,
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(color: Theme.of(context).colorScheme.onErrorContainer),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildInfoGrid(context, log),
-                    const SizedBox(height: 16),
-                    _buildSection(context, 'Message', Icons.message_outlined, log.message),
-                    if (log.context != null) ...[
-                      const SizedBox(height: 16),
-                      _buildSection(context, 'Context', Icons.data_object, log.context),
-                    ],
-                    if (log.trace.isNotEmpty) ...[
-                      const SizedBox(height: 16),
-                      _buildSection(context, 'Stack trace', Icons.code, log.trace),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    ),
-  );
 }

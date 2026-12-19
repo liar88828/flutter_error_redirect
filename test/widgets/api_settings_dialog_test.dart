@@ -1,6 +1,6 @@
 import 'package:flutter_error_redirect/models/api_config.dart';
 import 'package:flutter_error_redirect/repositories/api_config_repository_provider.dart';
-import 'package:flutter_error_redirect/screens/api_settings_dialog.dart';
+import 'package:flutter_error_redirect/widgets/api_settings_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';

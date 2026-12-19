@@ -47,14 +47,7 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
   Future<void> _signOut(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text('Are you sure you want to sign out of this device?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Sign out')),
-        ],
-      ),
+      builder: (_) => const _SignOutConfirmDialog(),
     );
     if (confirmed == true) {
       await AuthSession.instance.logout();
@@ -136,20 +129,22 @@ class _HomeTab extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          ValueListenableBuilder<String>(
-            valueListenable: AuthApiConfig.baseUrlNotifier,
-            builder: (context, serverUrl, _) => _AccountHeaderCard(
-              displayName: displayName,
-              subtitle: userEmail != displayName ? userEmail : serverUrl,
-              serverUrl: serverUrl,
-              onScanQr: onScanQr,
+          RepaintBoundary(
+            child: ValueListenableBuilder<String>(
+              valueListenable: AuthApiConfig.baseUrlNotifier,
+              builder: (context, serverUrl, _) => _AccountHeaderCard(
+                displayName: displayName,
+                subtitle: userEmail != displayName ? userEmail : serverUrl,
+                serverUrl: serverUrl,
+                onScanQr: onScanQr,
+              ),
             ),
           ),
           const SizedBox(height: 16),
           ValueListenableBuilder<List<FcmMessageRecord>>(
             valueListenable: savedFcmMessagesNotifier,
             builder: (context, messages, _) {
-              final appCount = FcmMessageRecord.groupByAppAndClass(messages).length;
+              final appCount = messages.map((m) => m.appName).toSet().length;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -169,22 +164,24 @@ class _HomeTab extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(color: colorScheme.outlineVariant),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: ErrorAppListCard(
-                        // card master
-                        messages: messages,
-                        title: 'Received Messages',
-                        onRefresh: loadSavedFcmMessages,
-                        onClear: clearSavedFcmMessages,
-                        onDeleteAppMessages: deleteSavedFcmMessages,
-                        onTapApp: onTapApp,
+                  RepaintBoundary(
+                    child: Card(
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: colorScheme.outlineVariant),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: ErrorAppListCard(
+                          // card master
+                          messages: messages,
+                          title: 'Received Messages',
+                          onRefresh: loadSavedFcmMessages,
+                          onClear: clearSavedFcmMessages,
+                          onDeleteAppMessages: deleteSavedFcmMessages,
+                          onTapApp: onTapApp,
+                        ),
                       ),
                     ),
                   ),
@@ -468,4 +465,18 @@ class _StatPill extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SignOutConfirmDialog extends StatelessWidget {
+  const _SignOutConfirmDialog();
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Sign out?'),
+    content: const Text('Are you sure you want to sign out of this device?'),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+      FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Sign out')),
+    ],
+  );
 }

@@ -66,11 +66,7 @@ class _ErrorAppListCardState extends State<ErrorAppListCard> {
               ),
             ),
             if (widget.onRefresh != null)
-              IconButton(
-                tooltip: 'Refresh',
-                onPressed: widget.onRefresh,
-                icon: const Icon(Icons.refresh),
-              ),
+              IconButton(tooltip: 'Refresh', onPressed: widget.onRefresh, icon: const Icon(Icons.refresh)),
             if (widget.onClear != null && widget.messages.isNotEmpty)
               TextButton.icon(
                 onPressed: () async {
@@ -88,10 +84,7 @@ class _ErrorAppListCardState extends State<ErrorAppListCard> {
         ),
         const SizedBox(height: 8),
         if (groupedByApp.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(widget.emptyText),
-          )
+          Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(widget.emptyText))
         else ...[
           TextField(
             controller: _searchController,
@@ -193,10 +186,7 @@ class _ErrorAppListItem extends StatelessWidget {
         leading: Icon(Icons.apps, color: colorScheme.primary),
         title: Text(
           appName,
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: colorScheme.primary,
-            fontWeight: FontWeight.w600,
-          ),
+          style: theme.textTheme.titleSmall?.copyWith(color: colorScheme.primary, fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
           '$classCount ${classCount == 1 ? 'class' : 'classes'} · '
@@ -205,11 +195,7 @@ class _ErrorAppListItem extends StatelessWidget {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Chip(
-              label: Text('${appItems.length}'),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-            ),
+            Chip(label: Text('${appItems.length}'), visualDensity: VisualDensity.compact, padding: EdgeInsets.zero),
             if (onDelete != null)
               IconButton(
                 tooltip: 'Delete app messages',

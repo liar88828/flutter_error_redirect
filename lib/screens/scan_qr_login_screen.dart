@@ -145,9 +145,6 @@ class _ScanQrLoginState extends State<ScanQrLogin> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Scan QR Login'),
@@ -160,146 +157,195 @@ class _ScanQrLoginState extends State<ScanQrLogin> {
         ],
       ),
       body: _isCameraSupported && _controller != null
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                MobileScanner(controller: _controller!, onDetect: _onDetect),
-                IgnorePointer(
-                  child: Center(
-                    child: Container(
-                      width: 250,
-                      height: 250,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: colorScheme.primary, width: 3),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 16,
-                            spreadRadius: 2,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 20,
-                  right: 20,
-                  bottom: 28,
-                  child: SafeArea(
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.72),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Align the QR code inside the frame',
-                              style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: 'Toggle flash',
-                                  onPressed: () => _controller?.toggleTorch(),
-                                  icon: const Icon(Icons.flash_on_outlined, color: Colors.white),
-                                ),
-                                const SizedBox(width: 8),
-                                IconButton(
-                                  tooltip: 'Switch camera',
-                                  onPressed: () => _controller?.switchCamera(),
-                                  icon: const Icon(Icons.cameraswitch_outlined, color: Colors.white),
-                                ),
-                                const SizedBox(width: 8),
-                                TextButton.icon(
-                                  onPressed: _promptManualToken,
-                                  icon: const Icon(Icons.keyboard_outlined, color: Colors.white, size: 18),
-                                  label: const Text('Manual', style: TextStyle(color: Colors.white)),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+          ? _ScannerOverlayView(
+              controller: _controller!,
+              onDetect: _onDetect,
+              onManualTap: _promptManualToken,
             )
-          : Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(color: colorScheme.outlineVariant),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
+          : _ManualQrFallbackView(
+              controller: _manualTokenController,
+              onSubmit: () => _processToken(_manualTokenController.text),
+            ),
+    );
+  }
+}
+
+class _ScannerOverlayView extends StatelessWidget {
+  const _ScannerOverlayView({
+    required this.controller,
+    required this.onDetect,
+    required this.onManualTap,
+  });
+
+  final MobileScannerController controller;
+  final void Function(BarcodeCapture) onDetect;
+  final VoidCallback onManualTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(
+          child: MobileScanner(controller: controller, onDetect: onDetect),
+        ),
+        RepaintBoundary(
+          child: IgnorePointer(
+            child: Center(
+              child: Container(
+                width: 250,
+                height: 250,
+                decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.all(Radius.circular(24)),
+                  border: Border.all(color: colorScheme.primary, width: 3),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x40000000), blurRadius: 16, spreadRadius: 2),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: 20,
+          right: 20,
+          bottom: 28,
+          child: SafeArea(
+            child: Center(
+              child: RepaintBoundary(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: const BoxDecoration(
+                    color: Color(0xB8000000),
+                    borderRadius: BorderRadius.all(Radius.circular(20)),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Align the QR code inside the frame',
+                        style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
                         mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Center(
-                            child: Container(
-                              width: 64,
-                              height: 64,
-                              decoration: BoxDecoration(
-                                color: colorScheme.primaryContainer,
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                              child: Icon(Icons.qr_code_2, size: 34, color: colorScheme.onPrimaryContainer),
-                            ),
+                          IconButton(
+                            tooltip: 'Toggle flash',
+                            onPressed: controller.toggleTorch,
+                            icon: const Icon(Icons.flash_on_outlined, color: Colors.white),
                           ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Manual QR Approval',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            tooltip: 'Switch camera',
+                            onPressed: controller.switchCamera,
+                            icon: const Icon(Icons.cameraswitch_outlined, color: Colors.white),
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Camera QR scanning is not supported on Windows desktop. Paste the QR token below to approve web login.',
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 20),
-                          TextField(
-                            controller: _manualTokenController,
-                            decoration: InputDecoration(
-                              labelText: 'QR Token',
-                              prefixIcon: const Icon(Icons.key_outlined),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            height: 48,
-                            child: FilledButton(
-                              style: FilledButton.styleFrom(
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              onPressed: () => _processToken(_manualTokenController.text),
-                              child: const Text('Submit Token'),
-                            ),
+                          const SizedBox(width: 8),
+                          TextButton.icon(
+                            onPressed: onManualTap,
+                            icon: const Icon(Icons.keyboard_outlined, color: Colors.white, size: 18),
+                            label: const Text('Manual', style: TextStyle(color: Colors.white)),
                           ),
                         ],
                       ),
-                    ),
+                    ],
                   ),
                 ),
               ),
             ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ManualQrFallbackView extends StatelessWidget {
+  const _ManualQrFallbackView({
+    required this.controller,
+    required this.onSubmit,
+  });
+
+  final TextEditingController controller;
+  final VoidCallback onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Card(
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: const BorderRadius.all(Radius.circular(20)),
+              side: BorderSide(color: colorScheme.outlineVariant),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: colorScheme.primaryContainer,
+                        borderRadius: const BorderRadius.all(Radius.circular(18)),
+                      ),
+                      child: Icon(Icons.qr_code_2, size: 34, color: colorScheme.onPrimaryContainer),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Manual QR Approval',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Camera QR scanning is not supported on Windows desktop. Paste the QR token below to approve web login.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: controller,
+                    decoration: const InputDecoration(
+                      labelText: 'QR Token',
+                      prefixIcon: Icon(Icons.key_outlined),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(12)),
+                        ),
+                      ),
+                      onPressed: onSubmit,
+                      child: const Text('Submit Token'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

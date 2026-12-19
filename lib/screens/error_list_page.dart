@@ -1,7 +1,8 @@
 import 'dart:convert';
+import 'dart:isolate';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 
 import '../constants/api_routes.dart';
 import '../models/api_config.dart';
@@ -68,18 +69,30 @@ class _ErrorListPageState extends State<ErrorListPage> {
       if (response.statusCode != 200) {
         throw Exception('HTTP ${response.statusCode}');
       }
-      final result = jsonDecode(response.body) as Map<String, dynamic>;
-      for (final item in result['data'] as List<dynamic>) {
-        final json = Map<String, dynamic>.from(item as Map);
-        final log = ErrorLog.fromJson(json);
-        logs.add(log);
-        if (json['resolved_at'] != null) {
+      final body = response.body;
+      final parsed = await Isolate.run(() {
+        final result = jsonDecode(body) as Map<String, dynamic>;
+        final items = <ErrorLog>[];
+        final resolved = <int>{};
+        for (final item in result['data'] as List<dynamic>) {
+          final json = Map<String, dynamic>.from(item as Map);
+          final log = ErrorLog.fromJson(json);
+          items.add(log);
+          if (json['resolved_at'] != null) {
+            resolved.add(log.id);
+          }
+        }
+        return (items: items, resolved: resolved, hasMore: result['next_page_url'] != null);
+      });
+      logs.addAll(parsed.items);
+      for (final log in parsed.items) {
+        if (parsed.resolved.contains(log.id)) {
           resolvedLogIds.add(log.id);
         } else {
           resolvedLogIds.remove(log.id);
         }
       }
-      hasMore = result['next_page_url'] != null;
+      hasMore = parsed.hasMore;
       page++;
     } catch (error) {
       loadError = '$error';
@@ -211,8 +224,74 @@ class _ErrorListPageState extends State<ErrorListPage> {
     super.dispose();
   }
 
-  Widget _buildHeader(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Error logs'),
+      actions: [
+        IconButton(
+          tooltip: 'Back to API configurations',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ],
+    ),
+    body: RefreshIndicator(
+      onRefresh: () => load(refresh: true),
+      child: ListView.builder(
+        controller: scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        itemCount: logs.length + 2,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return _ErrorListHeader(
+              key: const ValueKey('error-log-header'),
+              loadedCount: logs.length,
+            );
+          }
+
+          if (index == logs.length + 1) {
+            return _ErrorListFooter(
+              key: const ValueKey('error-log-footer'),
+              loadError: loadError,
+              loading: loading,
+              hasMore: hasMore,
+              isEmpty: logs.isEmpty,
+              page: page,
+              onRefresh: () => load(refresh: true),
+              onLoadMore: () => load(),
+            );
+          }
+
+          final log = logs[index - 1];
+
+          return RepaintBoundary(
+            key: ValueKey('error-log-${log.id}'),
+            child: _ErrorLogCard(
+              log: log,
+              configId: widget.configId,
+              isResolved: resolvedLogIds.contains(log.id),
+              actionInProgress: activeLogActions.contains(log.id),
+              onToggleResolved: () => _toggleResolvedLog(log),
+              onDelete: () => _deleteLog(log),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class _ErrorListHeader extends StatelessWidget {
+  const _ErrorListHeader({super.key, required this.loadedCount});
+
+  final int loadedCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(18),
@@ -235,20 +314,19 @@ class _ErrorListPageState extends State<ErrorListPage> {
               children: [
                 Text(
                   'Error activity',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: colors.onPrimaryContainer),
+                  style: theme.textTheme.titleMedium?.copyWith(color: colors.onPrimaryContainer),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Scroll or load more · tap an entry for details',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: colors.onPrimaryContainer.withValues(alpha: 0.78)),
+                  style: theme.textTheme.bodySmall?.copyWith(color: colors.onPrimaryContainer.withValues(alpha: 0.78)),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
           Chip(
-            label: Text('${logs.length} loaded'),
+            label: Text('$loadedCount loaded'),
             visualDensity: VisualDensity.compact,
             backgroundColor: colors.surface.withValues(alpha: 0.75),
           ),
@@ -256,17 +334,35 @@ class _ErrorListPageState extends State<ErrorListPage> {
       ),
     );
   }
+}
 
-  Widget _buildLogCard(BuildContext context, ErrorLog log) {
-    final colors = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isResolved = resolvedLogIds.contains(log.id);
+class _ErrorLogCard extends StatelessWidget {
+  const _ErrorLogCard({
+    required this.log,
+    required this.configId,
+    required this.isResolved,
+    required this.actionInProgress,
+    required this.onToggleResolved,
+    required this.onDelete,
+  });
+
+  final ErrorLog log;
+  final int? configId;
+  final bool isResolved;
+  final bool actionInProgress;
+  final VoidCallback onToggleResolved;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final tone = isResolved ? Colors.green : Colors.red;
     final cardColor = Color.alphaBlend(tone.withValues(alpha: isDark ? 0.25 : 0.10), colors.surfaceContainerLow);
     final labelColor = isDark ? tone.shade200 : tone.shade800;
     final app = log.app?.trim() ?? '';
     final message = log.message.trim();
-    final actionInProgress = activeLogActions.contains(log.id);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
@@ -276,7 +372,7 @@ class _ErrorListPageState extends State<ErrorListPage> {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute<void>(
-            builder: (_) => ErrorDetailPage(id: log.id, configId: widget.configId),
+            builder: (_) => ErrorDetailPage(id: log.id, configId: configId),
           ),
         ),
         child: Padding(
@@ -298,17 +394,16 @@ class _ErrorListPageState extends State<ErrorListPage> {
                       _shortClass(log.className),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium,
+                      style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       isResolved ? 'Resolved' : 'Unresolved',
-                      style: Theme.of(context).textTheme.labelMedium
-                          ?.copyWith(color: labelColor, fontWeight: FontWeight.w600),
+                      style: theme.textTheme.labelMedium?.copyWith(color: labelColor, fontWeight: FontWeight.w600),
                     ),
                     if (app.isNotEmpty) ...[
                       const SizedBox(height: 3),
-                      Text(app, style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colors.primary)),
+                      Text(app, style: theme.textTheme.labelMedium?.copyWith(color: colors.primary)),
                     ],
                     if (message.isNotEmpty) ...[
                       const SizedBox(height: 7),
@@ -324,13 +419,13 @@ class _ErrorListPageState extends State<ErrorListPage> {
                             log.createdAt,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                            style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Text(
                           '#${log.id}',
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
+                          style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -353,8 +448,8 @@ class _ErrorListPageState extends State<ErrorListPage> {
                 PopupMenuButton<String>(
                   tooltip: 'Error log actions',
                   onSelected: (action) {
-                    if (action == 'toggle-resolved') _toggleResolvedLog(log);
-                    if (action == 'delete') _deleteLog(log);
+                    if (action == 'toggle-resolved') onToggleResolved();
+                    if (action == 'delete') onDelete();
                   },
                   itemBuilder: (context) => [
                     PopupMenuItem(
@@ -388,22 +483,45 @@ class _ErrorListPageState extends State<ErrorListPage> {
       ),
     );
   }
+}
 
-  Widget _buildFooter(BuildContext context) {
-    if (loadError != null && logs.isEmpty) {
+class _ErrorListFooter extends StatelessWidget {
+  const _ErrorListFooter({
+    super.key,
+    required this.loadError,
+    required this.loading,
+    required this.hasMore,
+    required this.isEmpty,
+    required this.page,
+    required this.onRefresh,
+    required this.onLoadMore,
+  });
+
+  final String? loadError;
+  final bool loading;
+  final bool hasMore;
+  final bool isEmpty;
+  final int page;
+  final VoidCallback onRefresh;
+  final VoidCallback onLoadMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (loadError != null && isEmpty) {
       return Card(
         child: Padding(
           padding: const EdgeInsets.all(22),
           child: Column(
             children: [
-              Icon(Icons.cloud_off_outlined, size: 40, color: Theme.of(context).colorScheme.error),
+              Icon(Icons.cloud_off_outlined, size: 40, color: theme.colorScheme.error),
               const SizedBox(height: 10),
-              Text('Could not load error logs', style: Theme.of(context).textTheme.titleMedium),
+              Text('Could not load error logs', style: theme.textTheme.titleMedium),
               const SizedBox(height: 6),
               Text(loadError!, textAlign: TextAlign.center),
               const SizedBox(height: 14),
               FilledButton.icon(
-                onPressed: () => load(refresh: true),
+                onPressed: onRefresh,
                 icon: const Icon(Icons.refresh),
                 label: const Text('Try again'),
               ),
@@ -418,7 +536,7 @@ class _ErrorListPageState extends State<ErrorListPage> {
           leading: const Icon(Icons.warning_amber_outlined),
           title: const Text('Could not load more logs'),
           subtitle: Text(loadError!),
-          trailing: IconButton(tooltip: 'Retry', onPressed: () => load(), icon: const Icon(Icons.refresh)),
+          trailing: IconButton(tooltip: 'Retry', onPressed: onLoadMore, icon: const Icon(Icons.refresh)),
         ),
       );
     }
@@ -428,21 +546,20 @@ class _ErrorListPageState extends State<ErrorListPage> {
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    if (logs.isEmpty) {
+    if (isEmpty) {
       return Card(
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Column(
             children: [
-              Icon(Icons.inbox_outlined, size: 44, color: Theme.of(context).colorScheme.primary),
+              Icon(Icons.inbox_outlined, size: 44, color: theme.colorScheme.primary),
               const SizedBox(height: 10),
-              Text('No error logs yet', style: Theme.of(context).textTheme.titleMedium),
+              Text('No error logs yet', style: theme.textTheme.titleMedium),
               const SizedBox(height: 6),
               Text(
                 'When an error is recorded by this API, it will appear here.',
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -452,7 +569,7 @@ class _ErrorListPageState extends State<ErrorListPage> {
     if (!hasMore) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 18),
-        child: Center(child: Text('You’re all caught up', style: Theme.of(context).textTheme.bodySmall)),
+        child: Center(child: Text('You’re all caught up', style: theme.textTheme.bodySmall)),
       );
     }
 
@@ -460,47 +577,11 @@ class _ErrorListPageState extends State<ErrorListPage> {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Center(
         child: OutlinedButton.icon(
-          onPressed: loading ? null : () => load(),
+          onPressed: loading ? null : onLoadMore,
           icon: const Icon(Icons.expand_more),
           label: Text('Load page $page'),
         ),
       ),
     );
   }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Error logs'),
-      actions: [
-        IconButton(
-          tooltip: 'Back to API configurations',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ],
-    ),
-    body: RefreshIndicator(
-      onRefresh: () => load(refresh: true),
-      child: ListView.builder(
-        controller: scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        itemCount: logs.length + 2,
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return KeyedSubtree(key: const ValueKey('error-log-header'), child: _buildHeader(context));
-          }
-
-          if (index == logs.length + 1) {
-            return KeyedSubtree(key: const ValueKey('error-log-footer'), child: _buildFooter(context));
-          }
-
-          final log = logs[index - 1];
-
-          return KeyedSubtree(key: ValueKey('error-log-${log.id}'), child: _buildLogCard(context, log));
-        },
-      ),
-    ),
-  );
 }

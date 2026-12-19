@@ -5,7 +5,7 @@ import '../core/api.dart';
 Future<void> showAuthApiSettingsDialog(BuildContext context) async {
   final updated = await showDialog<bool>(
     context: context,
-    builder: (_) => const _AuthApiSettingsDialog(),
+    builder: (_) => const AuthApiSettingsDialog(),
   );
   if (updated == true && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -14,14 +14,14 @@ Future<void> showAuthApiSettingsDialog(BuildContext context) async {
   }
 }
 
-class _AuthApiSettingsDialog extends StatefulWidget {
-  const _AuthApiSettingsDialog();
+class AuthApiSettingsDialog extends StatefulWidget {
+  const AuthApiSettingsDialog({super.key});
 
   @override
-  State<_AuthApiSettingsDialog> createState() => _AuthApiSettingsDialogState();
+  State<AuthApiSettingsDialog> createState() => _AuthApiSettingsDialogState();
 }
 
-class _AuthApiSettingsDialogState extends State<_AuthApiSettingsDialog> {
+class _AuthApiSettingsDialogState extends State<AuthApiSettingsDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _baseUrlController;
   late final TextEditingController _hostController;
