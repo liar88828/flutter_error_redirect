@@ -138,53 +138,164 @@ class _ScanQrLoginState extends State<ScanQrLogin> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Scan QR Login'),
-      actions: [
-        IconButton(
-          tooltip: 'Enter token manually',
-          onPressed: _promptManualToken,
-          icon: const Icon(Icons.keyboard),
-        ),
-      ],
-    ),
-    body: _isCameraSupported && _controller != null
-        ? MobileScanner(controller: _controller!, onDetect: _onDetect)
-        : Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Icon(Icons.qr_code_2, size: 64),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Camera QR scanning is not supported on Windows desktop.\nPaste the QR token below to approve web login:',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: _manualTokenController,
-                      decoration: const InputDecoration(
-                        labelText: 'QR Token',
-                        border: OutlineInputBorder(),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Scan QR Login'),
+        actions: [
+          IconButton(
+            tooltip: 'Enter token manually',
+            onPressed: _promptManualToken,
+            icon: const Icon(Icons.keyboard_outlined),
+          ),
+        ],
+      ),
+      body: _isCameraSupported && _controller != null
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                MobileScanner(controller: _controller!, onDetect: _onDetect),
+                IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      width: 250,
+                      height: 250,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: colorScheme.primary, width: 3),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.25),
+                            blurRadius: 16,
+                            spreadRadius: 2,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () => _processToken(_manualTokenController.text),
-                      child: const Text('Submit Token'),
+                  ),
+                ),
+                Positioned(
+                  left: 20,
+                  right: 20,
+                  bottom: 28,
+                  child: SafeArea(
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.72),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Align the QR code inside the frame',
+                              style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Toggle flash',
+                                  onPressed: () => _controller?.toggleTorch(),
+                                  icon: const Icon(Icons.flash_on_outlined, color: Colors.white),
+                                ),
+                                const SizedBox(width: 8),
+                                IconButton(
+                                  tooltip: 'Switch camera',
+                                  onPressed: () => _controller?.switchCamera(),
+                                  icon: const Icon(Icons.cameraswitch_outlined, color: Colors.white),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton.icon(
+                                  onPressed: _promptManualToken,
+                                  icon: const Icon(Icons.keyboard_outlined, color: Colors.white, size: 18),
+                                  label: const Text('Manual', style: TextStyle(color: Colors.white)),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ],
+                  ),
+                ),
+              ],
+            )
+          : Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Card(
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(color: colorScheme.outlineVariant),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 64,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                color: colorScheme.primaryContainer,
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Icon(Icons.qr_code_2, size: 34, color: colorScheme.onPrimaryContainer),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Manual QR Approval',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Camera QR scanning is not supported on Windows desktop. Paste the QR token below to approve web login.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
+                          ),
+                          const SizedBox(height: 20),
+                          TextField(
+                            controller: _manualTokenController,
+                            decoration: InputDecoration(
+                              labelText: 'QR Token',
+                              prefixIcon: const Icon(Icons.key_outlined),
+                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          SizedBox(
+                            height: 48,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                              onPressed: () => _processToken(_manualTokenController.text),
+                              child: const Text('Submit Token'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-  );
+    );
+  }
 }
 
 class _TextInputDialog extends StatefulWidget {
@@ -206,6 +317,7 @@ class _TextInputDialog extends StatefulWidget {
 
 class _TextInputDialogState extends State<_TextInputDialog> {
   final TextEditingController _controller = TextEditingController();
+  late bool _obscure = widget.obscureText;
 
   @override
   void dispose() {
@@ -218,9 +330,19 @@ class _TextInputDialogState extends State<_TextInputDialog> {
     title: Text(widget.title),
     content: TextField(
       controller: _controller,
-      obscureText: widget.obscureText,
+      obscureText: _obscure,
       autofocus: true,
-      decoration: widget.hintText != null ? InputDecoration(hintText: widget.hintText) : null,
+      decoration: InputDecoration(
+        hintText: widget.hintText,
+        border: const OutlineInputBorder(),
+        prefixIcon: widget.obscureText ? const Icon(Icons.password_outlined) : null,
+        suffixIcon: widget.obscureText
+            ? IconButton(
+                onPressed: () => setState(() => _obscure = !_obscure),
+                icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+              )
+            : null,
+      ),
       onSubmitted: (value) => Navigator.pop(context, value),
     ),
     actions: [
