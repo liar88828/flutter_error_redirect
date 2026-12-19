@@ -1,7 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/api.dart';
 import '../core/auth_session.dart';
+import '../widgets/auth_api_settings_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -58,10 +60,21 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _openApiSettings() => showAuthApiSettingsDialog(context);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign In')),
+      appBar: AppBar(
+        title: const Text('Sign In'),
+        actions: [
+          IconButton(
+            tooltip: 'API Settings',
+            onPressed: _openApiSettings,
+            icon: const Icon(Icons.settings),
+          ),
+        ],
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -149,6 +162,15 @@ class _LoginScreenState extends State<LoginScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Text('Login'),
+                  ),
+                  const SizedBox(height: 12),
+                  ValueListenableBuilder<String>(
+                    valueListenable: AuthApiConfig.baseUrlNotifier,
+                    builder: (context, baseUrl, _) => Text(
+                      baseUrl,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ),
                 ],
               ),

@@ -26,6 +26,8 @@ class AuthSession {
       return _currentUser;
     }
 
+    await AuthApiConfig.load();
+
     final token = await getToken();
     if (token == null || token.isEmpty) {
       _currentUser = null;
