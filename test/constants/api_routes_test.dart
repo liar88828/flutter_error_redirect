@@ -21,6 +21,15 @@ void main() {
     expect(ApiRoutes.errorLogByIdUri(apiUrl, 7).toString(), 'http://some-api.test/api/error-logs/7');
     expect(ApiRoutes.resolveErrorLogUri(apiUrl, 7).toString(), 'http://some-api.test/api/error-logs/7/resolve');
     expect(ApiRoutes.deleteErrorLogUri(apiUrl, 7).toString(), 'http://some-api.test/api/error-logs/7');
+    expect(ApiRoutes.notificationCount, 'error-logs/notifications/count');
+    expect(ApiRoutes.firebaseStatus, 'error-logs/firebase/status');
+    expect(ApiRoutes.firebaseTest, 'error-logs/firebase/test');
+    expect(
+      ApiRoutes.notificationCountUri(apiUrl).toString(),
+      'http://some-api.test/api/error-logs/notifications/count',
+    );
+    expect(ApiRoutes.firebaseStatusUri(apiUrl).toString(), 'http://some-api.test/api/error-logs/firebase/status');
+    expect(ApiRoutes.firebaseTestUri(apiUrl).toString(), 'http://some-api.test/api/error-logs/firebase/test');
   });
 
   test('URI builder preserves API base path and encodes parameters', () {

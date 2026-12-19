@@ -119,7 +119,9 @@ class LoginChallengeService {
 
     final token = challenge['token']?.toString() ?? '';
     final rawOptions = challenge['options'];
-    final options = rawOptions is List ? rawOptions.map((e) => int.tryParse(e.toString())).whereType<int>().toList() : <int>[];
+    final options = rawOptions is List
+        ? rawOptions.map((e) => int.tryParse(e.toString())).whereType<int>().toList()
+        : <int>[];
     if (token.isEmpty || options.isEmpty) {
       return;
     }
@@ -150,12 +152,7 @@ class LoginChallengeService {
 }
 
 class _LoginChallengeDialog extends StatefulWidget {
-  const _LoginChallengeDialog({
-    required this.token,
-    required this.options,
-    required this.browser,
-    required this.ip,
-  });
+  const _LoginChallengeDialog({required this.token, required this.options, required this.browser, required this.ip});
 
   final String token;
   final List<int> options;
@@ -176,11 +173,7 @@ class _LoginChallengeDialogState extends State<_LoginChallengeDialog> {
     try {
       final response = await dio.post<Map<String, dynamic>>(
         '/login-challenge/respond',
-        data: {
-          'token': widget.token,
-          if (number != null) 'number': number,
-          if (deny) 'deny': true,
-        },
+        data: {'token': widget.token, 'number': ?number, if (deny) 'deny': true},
       );
       if (mounted) {
         Navigator.pop(context, response.data ?? <String, dynamic>{'approved': false});
@@ -215,10 +208,7 @@ class _LoginChallengeDialogState extends State<_LoginChallengeDialog> {
                     height: 48,
                     child: FilledButton.tonal(
                       onPressed: _submitting ? null : () => _respond(number: numOption),
-                      child: Text(
-                        '$numOption',
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                      ),
+                      child: Text('$numOption', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                     ),
                   ),
                 )
@@ -226,12 +216,7 @@ class _LoginChallengeDialogState extends State<_LoginChallengeDialog> {
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _submitting ? null : () => _respond(deny: true),
-          child: const Text('Deny'),
-        ),
-      ],
+      actions: [TextButton(onPressed: _submitting ? null : () => _respond(deny: true), child: const Text('Deny'))],
     );
   }
 }

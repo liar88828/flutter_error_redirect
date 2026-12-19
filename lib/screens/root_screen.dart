@@ -15,9 +15,11 @@ class Root extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ref.watch(authStateProvider).when(
+    return ref
+        .watch(authStateProvider)
+        .when(
           loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
-          error: (_, __) => const LoginScreen(),
+          error: (_, _) => const LoginScreen(),
           data: (user) => user == null ? const LoginScreen() : const HomeMenuPage(),
         );
   }

@@ -1,8 +1,7 @@
-import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:flutter_error_redirect/models/api_config.dart';
 import 'package:flutter_error_redirect/repositories/api_config_preferences_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -75,5 +74,77 @@ void main() {
     await repository.setInactive(secondId);
     expect(await repository.getActive(), isNull);
     expect((await repository.getAll()).every((config) => !config.isActive), isTrue);
+  });
+
+  test('getAll is empty and load falls back to ApiConfig.defaults', () async {
+    expect(await repository.getAll(), isEmpty);
+    expect(await repository.getActive(), isNull);
+
+    final loaded = await repository.load();
+    expect(loaded.apiUrl, ApiConfig.defaults.apiUrl);
+  });
+
+  test('migrates legacy api_url / api_token keys into an active config', () async {
+    SharedPreferences.setMockInitialValues({
+      'api_url': 'https://legacy.example/api',
+      'api_token': 'legacy-token',
+    });
+
+    final configs = await repository.getAll();
+
+    expect(configs, hasLength(1));
+    expect(configs.single.id, 1);
+    expect(configs.single.apiUrl, 'https://legacy.example/api');
+    expect(configs.single.apiToken, 'legacy-token');
+    expect(configs.single.isActive, isTrue);
+    expect((await repository.getActive())?.id, 1);
+  });
+
+  test('getById returns the matching config or null', () async {
+    final id = await repository.create(
+      const ApiConfig(name: 'Prod', apiUrl: 'https://prod.example/api', apiToken: 't'),
+    );
+
+    expect((await repository.getById(id))?.name, 'Prod');
+    expect(await repository.getById(999), isNull);
+  });
+
+  test('update requires an id and an existing config', () async {
+    expect(
+      () => repository.update(const ApiConfig(name: 'x', apiUrl: 'u', apiToken: 't')),
+      throwsArgumentError,
+    );
+    expect(
+      () => repository.update(const ApiConfig(id: 42, name: 'x', apiUrl: 'u', apiToken: 't')),
+      throwsStateError,
+    );
+  });
+
+  test('setActive / setInactive throw for unknown ids and delete ignores them', () async {
+    expect(() => repository.setActive(7), throwsStateError);
+    expect(() => repository.setInactive(7), throwsStateError);
+    await repository.delete(7);
+    expect(await repository.getAll(), isEmpty);
+  });
+
+  test('only the first created config is active and ids keep incrementing', () async {
+    final first = await repository.create(const ApiConfig(name: 'A', apiUrl: 'a', apiToken: 't'));
+    final second = await repository.create(const ApiConfig(name: 'B', apiUrl: 'b', apiToken: 't'));
+    await repository.delete(first);
+    final third = await repository.create(const ApiConfig(name: 'C', apiUrl: 'c', apiToken: 't'));
+
+    expect(second, first + 1);
+    expect(third, second + 1);
+    final all = await repository.getAll();
+    expect(all.map((c) => c.name), ['B', 'C']);
+  });
+
+  test('load returns the active config when one exists', () async {
+    await repository.create(const ApiConfig(name: 'Prod', apiUrl: 'https://prod.example/api', apiToken: 'secret'));
+
+    final loaded = await repository.load();
+
+    expect(loaded.name, 'Prod');
+    expect(loaded.apiToken, 'secret');
   });
 }

@@ -1,10 +1,14 @@
 import 'dart:convert';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_error_redirect/firebase_options.dart';
+import 'package:flutter_error_redirect/models/fcm_message_record.dart';
+import 'package:flutter_error_redirect/repositories/fcm_message_repository.dart';
 import 'package:flutter_error_redirect/services/firebase_messaging_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('DefaultFirebaseOptions.web loads values from .env', () {
@@ -93,11 +97,86 @@ FIREBASE_WEB_MEASUREMENT_ID=G-TEST1234
     expect(jsonDecode(built.payload!), {'error_id': 77});
   });
 
+  test('buildFcmNotificationPayload falls back to a generic alert without data', () {
+    const message = RemoteMessage(messageId: 'm-empty');
+
+    final built = buildFcmNotificationPayload(message);
+
+    expect(built.title, 'Error Alert');
+    expect(built.body, 'A new error was recorded.');
+    expect(built.payload, isNull);
+    expect(built.id, greaterThanOrEqualTo(0));
+  });
+
+  test('buildFcmNotificationPayload includes config_id in payload', () {
+    const message = RemoteMessage(
+      data: {'id': '9', 'config_id': '2', 'class': r'App\FooException', 'message': 'boom'},
+    );
+
+    final built = buildFcmNotificationPayload(message);
+
+    expect(built.id, 9);
+    expect(built.title, 'FooException');
+    expect(jsonDecode(built.payload!), {'error_id': 9, 'config_id': 2});
+  });
+
   test('parseFcmTapTarget extracts errorId and optional configId', () {
     const valid = RemoteMessage(data: {'id': '15', 'config_id': '3'});
     const invalid = RemoteMessage(data: {'id': 'not-a-number'});
 
     expect(parseFcmTapTarget(valid), (errorId: 15, configId: 3));
     expect(parseFcmTapTarget(invalid), isNull);
+  });
+
+  test('parseFcmTapTarget rejects non-positive ids', () {
+    expect(parseFcmTapTarget(const RemoteMessage(data: {'id': '0'})), isNull);
+    expect(parseFcmTapTarget(const RemoteMessage(data: {'id': '-4'})), isNull);
+    expect(parseFcmTapTarget(const RemoteMessage()), isNull);
+  });
+
+  test('defaultFcmTopic is error-logs', () {
+    expect(defaultFcmTopic, 'error-logs');
+  });
+
+  test('initFirebaseMessaging and refreshFcmToken report unsupported on Windows', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    await initFirebaseMessaging();
+    expect(fcmStatusNotifier.value, contains('Unsupported platform'));
+
+    final token = await refreshFcmToken();
+    expect(token, isNull);
+    expect(fcmStatusNotifier.value, contains('Unsupported platform'));
+  });
+
+  test('saved FCM message helpers load, delete by title, delete by list, and clear', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await FcmMessageRepository.instance.clear();
+    receivedFcmMessagesNotifier.value = <RemoteMessage>[];
+    savedFcmMessagesNotifier.value = <FcmMessageRecord>[];
+
+    const m1 = RemoteMessage(messageId: 'fm-1', data: {'id': '1', 'app': 'A', 'class': 'Err1', 'message': 'one'});
+    const m2 = RemoteMessage(messageId: 'fm-2', data: {'id': '2', 'app': 'B', 'class': 'Err2', 'message': 'two'});
+
+    recordReceivedFcmMessage(m1);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    recordReceivedFcmMessage(m2);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    await loadSavedFcmMessages();
+    expect(savedFcmMessagesNotifier.value, hasLength(2));
+
+    await deleteSavedFcmMessagesByTitle('[A] Err1');
+    expect(savedFcmMessagesNotifier.value.map((m) => m.title), ['[B] Err2']);
+
+    await deleteSavedFcmMessages(savedFcmMessagesNotifier.value);
+    expect(savedFcmMessagesNotifier.value, isEmpty);
+
+    recordReceivedFcmMessage(m1);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await clearSavedFcmMessages();
+    expect(savedFcmMessagesNotifier.value, isEmpty);
   });
 }
